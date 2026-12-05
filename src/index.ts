@@ -2434,6 +2434,22 @@ export class PokerDurableObject extends DurableObject<Env> {
     );
   }
 
+  async getDatabaseSize(): Promise<{
+    totalBytes: number;
+    totalMegabytes: number;
+    pokerGameCount: number;
+  }> {
+    const totalBytes = this.sql.databaseSize;
+    const pokerGameCount = this.sql
+      .exec(`SELECT COUNT(*) AS count FROM PokerGames`)
+      .one().count as number;
+    return {
+      totalBytes,
+      totalMegabytes: Math.round((totalBytes / (1024 * 1024)) * 100) / 100,
+      pokerGameCount,
+    };
+  }
+
   async fetchGame(workspaceId: string, channelId: string): Promise<any | null> {
     const activeGame = this.loadActiveGame(workspaceId, channelId);
     if (activeGame) {
@@ -3739,6 +3755,10 @@ async function handlePublicApiRequest(
     return jsonResponse(body);
   }
 
+  if (segments[3] === "db-size" && segments.length === 4) {
+    return jsonResponse({ data: await stub.getDatabaseSize() });
+  }
+
   if (segments[3] === "players" && segments[4] === "stats" && segments.length === 5) {
     const stats = await stub.getPublicPlayerStats(PUBLIC_WORKSPACE_ID, channelId);
     if (!stats) {
@@ -4024,6 +4044,7 @@ const MESSAGE_HANDLERS: Record<string, Function> = {
   "^flops": showFlops,
   "^fsearch": searchFlops,
   "^dump$": dumpErrors,
+  "^db size$": dbSize,
   "^context": context,
   "^stacks": showStacks,
   "^stats$": showStats,
@@ -6090,6 +6111,17 @@ export async function unstraddle(
   }
 
   await sendGameStateMessages(env, context, result.game);
+}
+
+export async function dbSize(
+  env: Env,
+  context: SlackAppContextWithChannelId
+) {
+  const stub = getDurableObject(env, context);
+  const size = await stub.getDatabaseSize();
+  await context.say({
+    text: `DB size: ${size.totalMegabytes} MB (${size.totalBytes.toLocaleString("en-US")} bytes), ${size.pokerGameCount.toLocaleString("en-US")} hands stored`,
+  });
 }
 
 function parseTaggedPlayerId(messageText: string): string | null {
