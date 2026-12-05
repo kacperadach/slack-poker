@@ -3935,6 +3935,7 @@ const MESSAGE_HANDLERS: Record<string, Function> = {
   "^d$": showCards,
   "^f$": fold,
   "^pf$": preFold,
+  "^pf\\s": preFold,
   "^c$": context,
   "^q$": call,
   "^pq$": preCall,
