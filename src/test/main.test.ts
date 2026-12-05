@@ -4861,13 +4861,8 @@ describe("Poker Durable Object", () => {
           { rank: "Q", suit: "Clubs" },
           { rank: "A", suit: "Spades" },
         ],
+        wentToShowdown: true,
       },
-      [
-        { description: "Community Cards:" },
-        { description: "player1 had Two Pair" },
-        { description: "player2 had One Pair" },
-        { description: "Main pot of 160 won by: player1" },
-      ],
       mockStreetCalculator as unknown as (
         players: unknown[],
         communityCards: Array<{ rank: string; suit: string }>,
@@ -4917,12 +4912,8 @@ describe("Poker Durable Object", () => {
           { rank: "Q", suit: "Clubs" },
           { rank: "A", suit: "Spades" },
         ],
-      },
-      [
-        { description: "player1 had Two Pair" },
-        { description: "player2 had One Pair" },
-        { description: "Main pot of 160 won by: player1" },
-      ]
+        wentToShowdown: true,
+      }
     );
 
     expect(message).toContain("*Showdown Win Percentage*");
@@ -4934,7 +4925,7 @@ describe("Poker Durable Object", () => {
     expect(percentMatches.length).toBeGreaterThanOrEqual(8);
   });
 
-  it("returns null for non-showdown event sets", async () => {
+  it("returns null when the hand did not reach showdown", async () => {
     const mockStreetCalculator = vi.fn();
 
     const message = await buildShowdownWinPercentageMessage(
@@ -4963,8 +4954,8 @@ describe("Poker Durable Object", () => {
           { rank: "Q", suit: "Clubs" },
           { rank: "A", suit: "Spades" },
         ],
+        wentToShowdown: false,
       },
-      [{ description: "player2 folded!" }],
       mockStreetCalculator as unknown as (
         players: unknown[],
         communityCards: Array<{ rank: string; suit: string }>,
@@ -6524,6 +6515,59 @@ describe("odd chip on uneven split pots", () => {
     const { game, players } = makeGame(1);
     (game as any).distributePot(players, 99, false, 0);
     expect(chips(players)).toEqual([33, 33, 33]);
+  });
+});
+
+describe("handJustEnded", () => {
+  const board = () => [
+    new Card("Hearts", "A"),
+    new Card("Spades", "K"),
+    new Card("Clubs", "Q"),
+    new Card("Diamonds", "J"),
+    new Card("Hearts", "10"),
+  ];
+  const makeHand = (folded: string[]) =>
+    new TexasHoldem(
+      undefined,
+      GameState.River,
+      undefined,
+      board(),
+      [
+        new Player("seat0", 100, [new Card("Clubs", "2"), new Card("Diamonds", "3")]),
+        new Player("seat1", 100, [new Card("Spades", "2"), new Card("Hearts", "3")]),
+        new Player("seat2", 100, [new Card("Hearts", "2"), new Card("Clubs", "3")]),
+      ],
+      [],
+      90,
+      0,
+      10,
+      20,
+      0,
+      new Set(folded)
+    );
+
+  it("is null before any hand has ended", () => {
+    expect(makeHand([]).getState().handJustEnded).toBeNull();
+  });
+
+  it("reports a showdown when more than one player is still in", () => {
+    const game = makeHand([]);
+    (game as any).endRound();
+    expect(game.getState().handJustEnded).toEqual({ wentToShowdown: true });
+  });
+
+  it("reports no showdown when everyone else folded", () => {
+    const game = makeHand(["seat1", "seat2"]);
+    (game as any).endRound();
+    expect(game.getState().handJustEnded).toEqual({ wentToShowdown: false });
+  });
+
+  it("is not persisted, so the next action does not see it", () => {
+    const game = makeHand([]);
+    (game as any).endRound();
+    expect(game.toJson()).not.toHaveProperty("handJustEnded");
+    const reloaded = TexasHoldem.fromJson(JSON.parse(JSON.stringify(game.toJson())));
+    expect(reloaded.getState().handJustEnded).toBeNull();
   });
 });
 

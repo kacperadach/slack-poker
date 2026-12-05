@@ -15,11 +15,8 @@ export type ShowdownGameStateSnapshot = {
   activePlayers: PlayerSnapshot[];
   foldedPlayers: string[];
   communityCards: CardSnapshot[];
-};
-
-export type ShowdownEventSnapshot = {
-  description: string;
-  ephemeral?: boolean;
+  // True only for the action that ended a hand at showdown.
+  wentToShowdown: boolean;
 };
 
 type StreetConfig = {
@@ -49,16 +46,12 @@ const STREETS: StreetConfig[] = [
 
 export async function buildShowdownWinPercentageMessage(
   gameState: ShowdownGameStateSnapshot,
-  events: ShowdownEventSnapshot[],
   calculateStreetWinPercentagesFn: StreetWinPercentageCalculator = 
     calculateStreetWinPercentages
 ): Promise<string | null> {
-  if (!didHandGoToShowdown(events)) {
+  if (!gameState.wentToShowdown) {
     console.info(
-      "[ShowdownWinPercentage] Skipping showdown equity calculation because hand did not reach showdown",
-      {
-        eventCount: events.length,
-      }
+      "[ShowdownWinPercentage] Skipping showdown equity calculation because hand did not reach showdown"
     );
     return null;
   }
@@ -129,23 +122,6 @@ export async function buildShowdownWinPercentageMessage(
   return lines.join("\n");
 }
 
-function didHandGoToShowdown(events: ShowdownEventSnapshot[]): boolean {
-  const hadRevealedHands = events.some(
-    (event) =>
-      !event.ephemeral &&
-      typeof event.description === "string" &&
-      event.description.includes(" had ")
-  );
-
-  const hadPotResolution = events.some(
-    (event) =>
-      !event.ephemeral &&
-      typeof event.description === "string" &&
-      /(?:Main|Side) pot of /.test(event.description)
-  );
-
-  return hadRevealedHands && hadPotResolution;
-}
 
 function getShowdownPlayers(
   gameState: ShowdownGameStateSnapshot

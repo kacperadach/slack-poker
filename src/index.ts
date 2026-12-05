@@ -6128,11 +6128,7 @@ async function sendEventsWithPlayerIds(
   );
   const handCompleted =
     gameState?.gameState === GameState.WaitingForPlayers &&
-    filteredEvents.some(
-      (event) =>
-        event.description.includes(" wins ") ||
-        event.description.includes(" won by:")
-    );
+    Boolean(gameState.handJustEnded);
 
   let publicMessages: string[] = [];
 
@@ -6267,8 +6263,8 @@ async function sendEventsWithPlayerIds(
             activePlayers: gameState.activePlayers,
             foldedPlayers: gameState.foldedPlayers,
             communityCards: gameState.communityCards,
-          },
-          filteredEvents
+            wentToShowdown: gameState.handJustEnded?.wentToShowdown ?? false,
+          }
         );
 
       if (showdownWinPercentageMessage) {

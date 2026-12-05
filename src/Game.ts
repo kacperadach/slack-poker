@@ -119,6 +119,13 @@ type BlindOverride = {
   bigBlind: number;
 };
 
+// Set by endRound() for the single action that finished a hand. Like `events`,
+// it is never persisted: every action rebuilds the game from storage, so it
+// is null again on the next action (e.g. a buy-in between hands).
+export interface HandJustEnded {
+  wentToShowdown: boolean;
+}
+
 export interface HandHistoryState {
   handStartSnapshot: HandStartSnapshot | null;
   actionHistory: HandAction[];
@@ -150,6 +157,7 @@ export class TexasHoldem {
   private actionHistory: HandAction[];
   private boardSnapshot: BoardSnapshot;
   private handEndSnapshot: HandEndSnapshot | null;
+  private handJustEnded: HandJustEnded | null = null;
 
   constructor(
     updated: string | undefined = undefined,
@@ -654,6 +662,11 @@ export class TexasHoldem {
   }
 
   private endRound(): void {
+    const playersStillIn = this.activePlayers.filter(
+      (player) => !this.foldedPlayers.has(player.getId())
+    );
+    this.handJustEnded = { wentToShowdown: playersStillIn.length > 1 };
+
     // Handle side pots and distribute winnings
     const potResults = this.handleSidePots();
 
@@ -2438,6 +2451,7 @@ export class TexasHoldem {
       gameState: this.gameState,
       deck: this.deck.toJson(),
       events: this.events.map((event) => event.toJson()),
+      handJustEnded: this.handJustEnded ? { ...this.handJustEnded } : null,
       communityCards: this.communityCards.map((card) => card.toJson()),
       activePlayers: this.activePlayers.map((player) => player.toJson()),
       inactivePlayers: this.inactivePlayers.map((player) => player.toJson()),
