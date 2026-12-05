@@ -184,7 +184,7 @@ type ChannelHandHistoryIndexItem =
 
 type ChannelHandListResponse = PublicApiResponse<ChannelHandIndexItem[]>;
 type ChannelHandHistoryListResponse = PublicApiResponse<
-  ChannelHandHistoryIndexItem[]
+  ChannelHandHistoryIndexItem[] | ChannelHandHistoryDetailResponse[]
 >;
 
 type ChannelHandDetailResponse = {
@@ -1687,7 +1687,9 @@ export class PokerDurableObject extends DurableObject<Env> {
       playerId?: string | null;
     }
   ): ActiveGameRecord[] {
-    const limit = Math.max(1, Math.min(options?.limit ?? 25, 100));
+    // Callers cap page size at 100 and pass limit + 1 to detect a next page,
+    // so don't re-cap at 100 here or the next-page cursor is never produced.
+    const limit = Math.max(1, Math.min(options?.limit ?? 25, 101));
     const params: Array<string | number> = [workspaceId, channelId];
     let visibilityClause = "";
     let playerClause = "";
@@ -2143,6 +2145,7 @@ export class PokerDurableObject extends DurableObject<Env> {
       limit?: number;
       cursor?: DecodedCursor | null;
       playerId?: string | null;
+      full?: boolean;
     }
   ): Promise<ChannelHandHistoryListResponse | null> {
     if (!this.channelExists(workspaceId, channelId)) {
@@ -2156,9 +2159,13 @@ export class PokerDurableObject extends DurableObject<Env> {
       playerId: options?.playerId ?? null,
     });
     const pageRows = rows;
-    const data = pageRows
-      .slice(0, limit)
-      .map((row) => this.buildChannelHandHistoryIndexItem(row));
+    const data = options?.full
+      ? pageRows
+          .slice(0, limit)
+          .map((row) => this.buildChannelHandHistoryDetail(row))
+      : pageRows
+          .slice(0, limit)
+          .map((row) => this.buildChannelHandHistoryIndexItem(row));
     const nextCursor =
       pageRows.length > limit
         ? encodeCursor({
@@ -3727,6 +3734,7 @@ async function handlePublicApiRequest(
         limit: parsedLimit,
         cursor: decodedCursor,
         playerId: url.searchParams.get("playerId"),
+        full: ["1", "true"].includes(url.searchParams.get("full") ?? ""),
       }
     );
     if (!response) {
