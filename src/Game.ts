@@ -21,6 +21,7 @@ export type BettingStreet = "preflop" | "flop" | "turn" | "river";
 export type BettingActionType =
   | "small_blind"
   | "big_blind"
+  | "straddle"
   | "bet"
   | "raise"
   | "call"
@@ -43,6 +44,7 @@ export interface BettingAction {
 export type HandActionType =
   | "post_small_blind"
   | "post_big_blind"
+  | "post_straddle"
   | "fold"
   | "check"
   | "call"
@@ -158,6 +160,7 @@ export class TexasHoldem {
   private boardSnapshot: BoardSnapshot;
   private handEndSnapshot: HandEndSnapshot | null;
   private handJustEnded: HandJustEnded | null = null;
+  private straddleId: string | undefined;
 
   constructor(
     updated: string | undefined = undefined,
@@ -181,7 +184,8 @@ export class TexasHoldem {
     handStartSnapshot: HandStartSnapshot | null = null,
     actionHistory: HandAction[] = [],
     boardSnapshot: BoardSnapshot = { flop: [], turn: [], river: [] },
-    handEndSnapshot: HandEndSnapshot | null = null
+    handEndSnapshot: HandEndSnapshot | null = null,
+    straddleId: string | undefined = undefined
   ) {
     this.updated = updated;
     this.gameState = gameState;
@@ -206,6 +210,7 @@ export class TexasHoldem {
     this.actionHistory = actionHistory;
     this.boardSnapshot = boardSnapshot;
     this.handEndSnapshot = handEndSnapshot;
+    this.straddleId = straddleId;
   }
 
   public progressGame(): void {
@@ -652,6 +657,8 @@ export class TexasHoldem {
     this.currentPot += smallBlindAmount + bigBlindAmount;
     this.currentBetAmount = this.bigBlind;
 
+    this.postStraddleIfRequested();
+
     const currentPlayer = this.getCurrentPlayer();
     if (currentPlayer) {
       this.events.push(
@@ -1071,6 +1078,128 @@ export class TexasHoldem {
 
     this.preDealId = playerId;
     this.events.push(new GameEvent(`${playerId} is pre-dealing!`));
+  }
+
+  // UTG is three seats left of the button, so with three players it's the
+  // button itself. Heads-up there's no UTG, so no straddle.
+  private getUtgIndex(dealerPosition: number): number | null {
+    const numPlayers = this.activePlayers.length;
+    if (numPlayers < 3) return null;
+    return (dealerPosition + 3) % numPlayers;
+  }
+
+  public straddle(playerId: string): void {
+    const player = this.activePlayers.find((p) => p.getId() === playerId);
+    if (!player) {
+      this.events.push(
+        new GameEvent(`${playerId} Cannot straddle, you're not at the table!`)
+      );
+      return;
+    }
+
+    // Between hands the button has already moved; mid-hand it moves once
+    // this hand ends.
+    const nextDealerPosition =
+      this.gameState === GameState.WaitingForPlayers
+        ? this.dealerPosition
+        : this.dealerPosition + 1;
+    const utgIndex = this.getUtgIndex(nextDealerPosition);
+    if (utgIndex === null) {
+      this.events.push(
+        new GameEvent(`${playerId} Cannot straddle heads-up!`)
+      );
+      return;
+    }
+
+    const utgPlayer = this.activePlayers[utgIndex];
+    if (utgPlayer.getId() !== playerId) {
+      this.events.push(
+        new GameEvent(
+          `${playerId} Cannot straddle, only UTG can straddle and that's ${utgPlayer.getId()} next hand`
+        )
+      );
+      return;
+    }
+
+    this.straddleId = playerId;
+    this.events.push(
+      new GameEvent(
+        `${playerId} will straddle next hand (2x the big blind)`
+      )
+    );
+  }
+
+  public unstraddle(playerId: string): void {
+    if (this.straddleId !== playerId) {
+      this.events.push(
+        new GameEvent(`${playerId} Cannot unstraddle, you're not straddling!`)
+      );
+      return;
+    }
+    this.straddleId = undefined;
+    this.events.push(
+      new GameEvent(`${playerId} is no longer straddling next hand`)
+    );
+  }
+
+  private postStraddleIfRequested(): void {
+    const straddleId = this.straddleId;
+    this.straddleId = undefined;
+    if (!straddleId) return;
+
+    const utgIndex = this.getUtgIndex(this.dealerPosition);
+    const straddler =
+      utgIndex === null ? undefined : this.activePlayers[utgIndex];
+    if (!straddler || straddler.getId() !== straddleId) {
+      this.events.push(
+        new GameEvent(
+          `${straddleId} straddle cancelled, the table changed and they're not UTG anymore`
+        )
+      );
+      return;
+    }
+
+    const straddleAmount = Math.min(2 * this.bigBlind, straddler.getChips());
+    if (straddleAmount <= this.bigBlind) {
+      this.events.push(
+        new GameEvent(
+          `${straddleId} straddle cancelled, not enough chips to straddle`
+        )
+      );
+      return;
+    }
+
+    straddler.removeChips(straddleAmount);
+    straddler.setCurrentBet(straddleAmount);
+    this.events.push(
+      new GameEvent(
+        `${straddleId} straddled for ${straddleAmount}${
+          straddler.getChips() === 0 ? " *:rotating_light: ALL-IN :rotating_light:*" : ""
+        }`
+      )
+    );
+    this.bettingHistory.push({
+      street: "preflop",
+      playerId: straddleId,
+      actionType: "straddle",
+      amount: straddleAmount,
+      contributionAmount: straddleAmount,
+      timestamp: Date.now(),
+    });
+    this.recordHandAction(
+      straddleId,
+      "post_straddle",
+      straddleAmount,
+      straddleAmount,
+      straddler.getIsAllIn()
+    );
+
+    this.currentPot += straddleAmount;
+    this.currentBetAmount = straddleAmount;
+    // The straddle acts like a raise: next raise must be at least its size.
+    this.lastRaiseAmount = straddleAmount;
+    // Action starts left of the straddler, who gets the last option.
+    this.currentPlayerIndex = (utgIndex! + 1) % this.activePlayers.length;
   }
 
   public preAH(playerId: string): void {
@@ -2283,6 +2412,7 @@ export class TexasHoldem {
       lastRaiseAmount: this.lastRaiseAmount,
       playerPositions: Array.from(this.playerPositions.entries()),
       preDealId: this.preDealId,
+      straddleId: this.straddleId,
       bettingHistory: this.bettingHistory,
       handStartChips: Array.from(this.handStartChips.entries()),
       handHistory: this.serializeHandHistory(),
@@ -2385,7 +2515,8 @@ export class TexasHoldem {
       deserializeBoardSnapshot(handHistory.boardSnapshot ?? data.boardSnapshot),
       deserializeHandEndSnapshot(
         handHistory.handEndSnapshot ?? data.handEndSnapshot
-      )
+      ),
+      data.straddleId
     );
     return game;
   }
@@ -2468,6 +2599,7 @@ export class TexasHoldem {
         | number
       )[][],
       preDealId: this.preDealId,
+      straddleId: this.straddleId,
       bettingHistory: this.bettingHistory,
       handStartChips: Array.from(this.handStartChips.entries()),
       handHistory: this.serializeHandHistory(),

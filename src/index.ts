@@ -3469,6 +3469,74 @@ export class PokerDurableObject extends DurableObject<Env> {
     return { ok: true, game: scopedGame.game.getState() };
   }
 
+  async straddle(data: {
+    workspaceId: string;
+    channelId: string;
+    playerId: string;
+    messageText: string;
+    normalizedText: string;
+    handlerKey: string;
+    slackMessageTs: string;
+    timestamp: number;
+  }): Promise<
+    | IgnoredMutationResult
+    | { ok: true; game: ReturnType<TexasHoldem["getState"]> }
+    | { ok: false; reason: "no_game" }
+  > {
+    const scopedGame = this.loadScopedGame(data.workspaceId, data.channelId);
+    if (!scopedGame) {
+      return { ok: false, reason: "no_game" };
+    }
+    if (this.isStaleMessage(data.slackMessageTs, scopedGame.game.toJson())) {
+      return { ok: true, ignored: true };
+    }
+
+    scopedGame.game.straddle(data.playerId);
+    this.persistScopedGame(
+      data.workspaceId,
+      data.channelId,
+      scopedGame,
+      data.timestamp,
+      data.slackMessageTs
+    );
+
+    return { ok: true, game: scopedGame.game.getState() };
+  }
+
+  async unstraddle(data: {
+    workspaceId: string;
+    channelId: string;
+    playerId: string;
+    messageText: string;
+    normalizedText: string;
+    handlerKey: string;
+    slackMessageTs: string;
+    timestamp: number;
+  }): Promise<
+    | IgnoredMutationResult
+    | { ok: true; game: ReturnType<TexasHoldem["getState"]> }
+    | { ok: false; reason: "no_game" }
+  > {
+    const scopedGame = this.loadScopedGame(data.workspaceId, data.channelId);
+    if (!scopedGame) {
+      return { ok: false, reason: "no_game" };
+    }
+    if (this.isStaleMessage(data.slackMessageTs, scopedGame.game.toJson())) {
+      return { ok: true, ignored: true };
+    }
+
+    scopedGame.game.unstraddle(data.playerId);
+    this.persistScopedGame(
+      data.workspaceId,
+      data.channelId,
+      scopedGame,
+      data.timestamp,
+      data.slackMessageTs
+    );
+
+    return { ok: true, game: scopedGame.game.getState() };
+  }
+
   async deletePlayer(data: {
     workspaceId: string;
     channelId: string;
@@ -3934,6 +4002,10 @@ const MESSAGE_HANDLERS: Record<string, Function> = {
   "^i choose to donk": bet,
   "^d$": showCards,
   "^f$": fold,
+  "^straddle": straddle,
+  "^stradle": straddle,
+  "^unstraddle": unstraddle,
+  "^unstradle": unstraddle,
   "^pf$": preFold,
   "^pf\\s": preFold,
   "^c$": context,
@@ -5927,6 +5999,78 @@ export async function leaveGame(
   const timestamp = meta?.timestamp ?? Date.now();
 
   const result = await stub.leaveGame({
+    workspaceId: context.teamId!,
+    channelId: context.channelId,
+    playerId: context.userId!,
+    messageText: rawMessageText,
+    normalizedText,
+    handlerKey,
+    slackMessageTs,
+    timestamp,
+  });
+
+  if (!result.ok) {
+    await context.say({ text: NO_GAME_EXISTS_MESSAGE });
+    return;
+  }
+  if (isIgnoredMutationResult(result)) {
+    return;
+  }
+
+  await sendGameStateMessages(env, context, result.game);
+}
+
+export async function straddle(
+  env: Env,
+  context: SlackAppContextWithChannelId,
+  payload: PostedMessage,
+  meta?: HandlerMeta
+) {
+  const stub = getDurableObject(env, context);
+  const rawMessageText = meta?.messageText ?? payload.text ?? "";
+  const normalizedText =
+    meta?.normalizedText ?? cleanMessageText(rawMessageText);
+  const handlerKey = meta?.handlerKey ?? "straddle";
+  const slackMessageTs = meta?.slackMessageTs ?? payload.ts ?? "";
+  const timestamp = meta?.timestamp ?? Date.now();
+
+  const result = await stub.straddle({
+    workspaceId: context.teamId!,
+    channelId: context.channelId,
+    playerId: context.userId!,
+    messageText: rawMessageText,
+    normalizedText,
+    handlerKey,
+    slackMessageTs,
+    timestamp,
+  });
+
+  if (!result.ok) {
+    await context.say({ text: NO_GAME_EXISTS_MESSAGE });
+    return;
+  }
+  if (isIgnoredMutationResult(result)) {
+    return;
+  }
+
+  await sendGameStateMessages(env, context, result.game);
+}
+
+export async function unstraddle(
+  env: Env,
+  context: SlackAppContextWithChannelId,
+  payload: PostedMessage,
+  meta?: HandlerMeta
+) {
+  const stub = getDurableObject(env, context);
+  const rawMessageText = meta?.messageText ?? payload.text ?? "";
+  const normalizedText =
+    meta?.normalizedText ?? cleanMessageText(rawMessageText);
+  const handlerKey = meta?.handlerKey ?? "unstraddle";
+  const slackMessageTs = meta?.slackMessageTs ?? payload.ts ?? "";
+  const timestamp = meta?.timestamp ?? Date.now();
+
+  const result = await stub.unstraddle({
     workspaceId: context.teamId!,
     channelId: context.channelId,
     playerId: context.userId!,
