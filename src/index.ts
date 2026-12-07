@@ -2457,6 +2457,18 @@ export class PokerDurableObject extends DurableObject<Env> {
     };
   }
 
+  // The most recently finished hand in the channel, even if a newer hand is
+  // already in progress. Used by `reveal` to show cards from the last hand.
+  async fetchLastEndedGame(
+    workspaceId: string,
+    channelId: string
+  ): Promise<SerializedGame | null> {
+    const [row] = this.getCompletedPublicGameRows(workspaceId, channelId, {
+      limit: 1,
+    });
+    return row?.game ?? null;
+  }
+
   async fetchGame(workspaceId: string, channelId: string): Promise<any | null> {
     const activeGame = this.loadActiveGame(workspaceId, channelId);
     if (activeGame) {
@@ -4965,6 +4977,22 @@ export async function deployed(
   });
 }
 
+async function fetchLastEndedGame(
+  env: Env,
+  context: SlackAppContextWithChannelId
+) {
+  const stub = getDurableObject(env, context);
+  const game = (await stub.fetchLastEndedGame(
+    context.teamId!,
+    context.channelId
+  )) as SerializedGame | null;
+  return game ? TexasHoldem.fromJson(game) : null;
+}
+
+const NO_HAND_TO_REVEAL_MESSAGE = ensureNarpBrainOnError(
+  "No finished hand to reveal!"
+);
+
 function parseRevealSingleCardIndex(messageText: string): 0 | 1 | null {
   const normalizedText = cleanMessageText(messageText);
   const match = normalizedText.match(
@@ -4981,15 +5009,9 @@ export async function revealSingleCard(
   context: SlackAppContextWithChannelId,
   payload: PostedMessage
 ) {
-  const game = await fetchGame(env, context);
+  const game = await fetchLastEndedGame(env, context);
   if (!game) {
-    await context.say({ text: NO_GAME_EXISTS_MESSAGE });
-    return;
-  }
-  if (game.getGameState() !== GameState.WaitingForPlayers) {
-    await context.say({
-      text: `<@${context.userId}> :narp-brain: Nice try bud`,
-    });
+    await context.say({ text: NO_HAND_TO_REVEAL_MESSAGE });
     return;
   }
 
@@ -5012,15 +5034,9 @@ export async function revealCards(
   context: SlackAppContextWithChannelId,
   _payload: PostedMessage
 ) {
-  const game = await fetchGame(env, context);
+  const game = await fetchLastEndedGame(env, context);
   if (!game) {
-    await context.say({ text: NO_GAME_EXISTS_MESSAGE });
-    return;
-  }
-  if (game.getGameState() !== GameState.WaitingForPlayers) {
-    await context.say({
-      text: `<@${context.userId}> :narp-brain: Nice try bud`,
-    });
+    await context.say({ text: NO_HAND_TO_REVEAL_MESSAGE });
     return;
   }
 
@@ -5033,15 +5049,9 @@ export async function revealCardsCardless(
   context: SlackAppContextWithChannelId,
   _payload: PostedMessage
 ) {
-  const game = await fetchGame(env, context);
+  const game = await fetchLastEndedGame(env, context);
   if (!game) {
-    await context.say({ text: NO_GAME_EXISTS_MESSAGE });
-    return;
-  }
-  if (game.getGameState() !== GameState.WaitingForPlayers) {
-    await context.say({
-      text: `<@${context.userId}> :narp-brain: Nice try bud`,
-    });
+    await context.say({ text: NO_HAND_TO_REVEAL_MESSAGE });
     return;
   }
 

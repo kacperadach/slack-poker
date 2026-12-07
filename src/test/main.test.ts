@@ -3213,8 +3213,8 @@ describe("Poker Durable Object", () => {
    * Game Scenario 15: Reveal Cards Command
    *
    * Tests:
-   * - Player can reveal cards to everyone (only when waiting for players)
-   * - Cannot reveal during active hand
+   * - reveal shows the player's cards from the last finished hand
+   * - Works between hands and while the next hand is in progress
    */
   it("game scenario 15 - reveal cards", async () => {
     vi.spyOn(Math, "random").mockReturnValue(0.35);
@@ -3261,28 +3261,38 @@ describe("Poker Durable Object", () => {
     sayFn.mockClear();
     postEphemeralFn.mockClear();
 
-    // Try to reveal during active hand - should fail
+    // No finished hand yet - nothing to reveal
     await revealCards(env, contextUser1, createGenericMessageEvent("revealer"));
-    expect(sayFn.mock.calls).toMatchInlineSnapshot(`
-      [
-        [
-          {
-            "text": "<@revealer> :narp-brain: Nice try bud",
-          },
-        ],
-      ]
-    `);
+    expect(sayFn.mock.calls[0][0].text).toContain("No finished hand to reveal");
     sayFn.mockClear();
 
-    // End the hand with a fold
+    // End the hand: revealer calls, other folds
+    await call(env, contextUser1, createGenericMessageEvent("revealer"));
     await fold(env, contextUser2, createGenericMessageEvent("other"));
     sayFn.mockClear();
 
-    // Now in WaitingForPlayers state - reveal should work
-    // But player's cards are cleared after round ends
+    const endedState = await getGameState(stub, workspaceId, channelId);
+    const lastHandCards = getPlayerById(endedState, "revealer")!.cards.map(
+      (card: any) => Card.fromJson(card).toSlackString()
+    );
+
+    // Between hands - reveals the hand that just ended
     await revealCards(env, contextUser1, createGenericMessageEvent("revealer"));
-    // Should say player has no cards or reveal their last hand
-    expect(sayFn.mock.calls.length).toBeGreaterThan(0);
+    const betweenHands = sayFn.mock.calls.map((c) => c[0].text).join("\n");
+    lastHandCards.forEach((card: string) =>
+      expect(betweenHands).toContain(card)
+    );
+    sayFn.mockClear();
+
+    // Next hand in progress - still reveals the previous hand's cards
+    await startRound(env, contextUser1, createGenericMessageEvent("revealer"));
+    sayFn.mockClear();
+    await revealCards(env, contextUser1, createGenericMessageEvent("revealer"));
+    const duringNextHand = sayFn.mock.calls.map((c) => c[0].text).join("\n");
+    expect(duringNextHand).toContain("*revealer* revealed");
+    lastHandCards.forEach((card: string) =>
+      expect(duringNextHand).toContain(card)
+    );
   });
 
   /**
