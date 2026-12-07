@@ -4052,6 +4052,7 @@ const MESSAGE_HANDLERS: Record<string, Function> = {
   "^q$": call,
   "^pq$": preCall,
   "^x$": check,
+  "^x\\s": check,
   "^px$": preCheck,
   "^i$": context,
   "^ass$": ass,
