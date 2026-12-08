@@ -17,7 +17,6 @@ import { Card } from "./Card";
 //   Evens Straight     1 in 171     2-4-6-8-10
 //   Odds Straight      1 in 171     A-3-5-7-9
 //   Megastraight       1 in 77      6 ranks in a row (may wrap past A)
-//   Wraparound Straight 1 in 66     Q-K-A-2-3, J-Q-K-A-2 or K-A-2-3-4
 //   Three Pair         1 in 51      three different pairs in your 7 cards
 //   Full House         1 in 39
 //   ...then Flush, Straight, Three of a Kind, Two Pair, One Pair, High Card
@@ -44,7 +43,6 @@ export const TURBO_HAND_RANKING = [
   "Mega Flush",
   "Evens Straight / Odds Straight",
   "Megastraight",
-  "Wraparound Straight",
   "Three Pair",
   "Full House",
   "Flush",
@@ -69,7 +67,6 @@ const TIER: Record<string, number> = {
   "Evens Straight": 9,
   "Odds Straight": 9,
   Megastraight: 10,
-  "Wraparound Straight": 11,
   "Three Pair": 12,
   "Full House": 13,
   Flush: 14,
@@ -233,9 +230,12 @@ export function evaluateTurboHand(cards: Card[]): TurboHandResult {
   const mega = bestRun(rankSet, 6);
   if (mega !== null) add("Megastraight", tiebreak([mega]));
 
-  // Wraparound straight: 5 in a row through the ace.
+  // A wraparound (Q-K-A-2-3, J-Q-K-A-2, K-A-2-3-4) is a regular straight,
+  // high card = end card, so it ranks just below the wheel (phe straights
+  // are 1600 = ace high ... 1609 = five high): 4-high = 1610, 3-high = 1611,
+  // 2-high = 1612.
   const wrap = bestRun(rankSet, 5, true);
-  if (wrap !== null) add("Wraparound Straight", tiebreak([wrap]));
+  if (wrap !== null) add("Straight", 1613 - wrap);
 
   // Evens / odds straights, two best other cards as kickers.
   const evens = ["2", "4", "6", "8", "T"];

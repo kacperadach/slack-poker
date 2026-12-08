@@ -38,8 +38,8 @@ describe("turbo hand types", () => {
     ["Odds Straight", "Ac 3d 5h 7s 9c Kd Kh"],
     ["Megastraight", "4c 5d 6h 7s 8c 9d Kh"],
     ["Megastraight", "Qc Kd Ah 2s 3c 4d 9h"],
-    ["Wraparound Straight", "Qc Kd Ah 2s 3c 8d 9h"],
-    ["Wraparound Straight", "Kc Ad 2h 3s 4c 8d 9h"],
+    ["Straight", "Qc Kd Ah 2s 3c 8d 9h"],
+    ["Straight", "Kc Ad 2h 3s 4c 8d 9h"],
     ["Three Pair", "2c 2d 5h 5s 9c 9d Kh"],
     // Normal hands still work
     ["Full House", "2c 2d 2h 5s 5c 9d Kh"],
@@ -63,7 +63,6 @@ describe("turbo hand types", () => {
       "2h 5h 7h 9h Jh Kh As", // mega flush
       "2c 4d 6h 8s Tc Kd Kh", // evens straight
       "4c 5d 6h 7s 8c 9d Kh", // megastraight
-      "Qc Kd Ah 2s 3c 8d 9h", // wraparound
       "2c 2d 5h 5s 9c 9d Kh", // three pair
       "2c 2d 2h 5s 5c 9d Kh", // full house
       "2h 5h 7h 9h Jh Kc Ad", // flush
@@ -107,9 +106,20 @@ describe("turbo hand types", () => {
     expect(value("Ac Ad 5h 5s 9c 9d 2h")).toBeLessThan(
       value("Kc Kd 5h 5s 9c 9d 2h")
     );
-    // K-A-2-3-4 is the best wraparound
-    expect(value("Kc Ad 2h 3s 4c 8d 9h")).toBeLessThan(
-      value("Qc Kd Ah 2s 3c 8d 9h")
+    // Wraparounds are straights ranked by their end card, below the wheel:
+    // A-2-3-4-5 > K-A-2-3-4 > Q-K-A-2-3 > J-Q-K-A-2
+    expect(value("Ac 2d 3h 4s 5c 8d Th")).toBeLessThan(
+      value("Kc Ad 2h 3s 4c 8d Th")
+    );
+    expect(value("Kc Ad 2h 3s 4c 8d Th")).toBeLessThan(
+      value("Qc Kd Ah 2s 3c 8d Th")
+    );
+    expect(value("Qc Kd Ah 2s 3c 8d Th")).toBeLessThan(
+      value("Jc Qd Kh As 2c 8d 6h")
+    );
+    // ...and lose to any flush
+    expect(value("2h 5h 7h 9h Jh Kc Ad")).toBeLessThan(
+      value("Kc Ad 2h 3s 4c 8d Th")
     );
     // Higher megastraight wins
     expect(value("5c 6d 7h 8s 9c Td 2h")).toBeLessThan(
