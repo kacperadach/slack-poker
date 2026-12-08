@@ -3360,7 +3360,7 @@ describe("Poker Durable Object", () => {
     expect(sayFn.mock.calls[0][0].text).toMatchInlineSnapshot(`
       ":candle: :crystal_ball: :smiling_imp: *A CURSE HAS BEEN CAST* :smiling_imp: :crystal_ball: :candle:
       <@UCASTER> has cursed <@UVICTIM>!
-      _May your pocket aces get cracked by 7-2 offsuit. :skull:_"
+      _May your aces get cracked by the hammer. :skull:_"
     `);
     sayFn.mockClear();
 

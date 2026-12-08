@@ -6196,16 +6196,24 @@ export async function dbSize(
 }
 
 const CURSES = [
-  "May your pocket aces get cracked by 7-2 offsuit. :skull:",
-  "May every flop miss you and every river betray you. :ocean:",
-  "May your flushes always be one card short. :black_cat:",
-  "May you flop top pair into a set every single time. :japanese_goblin:",
-  "May every bluff you make get called by bottom pair. :clown_face:",
-  "May you be dealt the hammer until the end of days. :hammer:",
-  "May your set always run into a straight. :coffin:",
-  "May you fold the winning hand and call off with the losing one. :ghost:",
-  "May the turn give hope and the river take it away. :new_moon_with_face:",
-  "May your all-ins always be coin flips, and may you lose every flip. :coin:",
+  "May your aces get cracked by the hammer. :skull:",
+  "May you get rivered by a two-outer. :ocean:",
+  "May you lose to runner-runner every single time. :runner:",
+  "May you be drawing dead and not know it. :coffin:",
+  "May your two pair get counterfeited on the river. :black_cat:",
+  "May you always be outkicked. :boot:",
+  "May you always be on the wrong end of set over set. :japanese_goblin:",
+  "May you get slow-rolled at every showdown. :snail:",
+  "May you be card dead until the heat death of the universe. :new_moon_with_face:",
+  "May your nut flush draw brick on every street. :bricks:",
+  "May you flop the idiot end of the straight. :clown_face:",
+  "May your pocket kings always run into aces. :crown:",
+  "May every coin flip land on the other side. :coin:",
+  "May you punt your stack on tilt and be down to a chip and a chair. :chair:",
+  "May every cooler find you. :ice_cube:",
+  "May your bluffs get snap-called and your value bets get folded. :ghost:",
+  "May you fold the nuts face up. :eyes:",
+  "May you run good on the flop and bad on the river forever. :hourglass_flowing_sand:",
 ];
 
 export async function curse(
