@@ -5383,21 +5383,46 @@ const ACTION_VERB_ROOTS = {
   call: ["call", "qall"],
 } as const;
 
+// One-letter shortcuts for each action ("f", "x", "q").
+const ACTION_SHORTCUTS: Record<keyof typeof ACTION_VERB_ROOTS, string | null> = {
+  bet: null,
+  fold: "f",
+  check: "x",
+  call: "q",
+};
+
 // Past tense of the action word the player typed, for the action message:
 // "turboshidonk 60" -> "turboshidonked", "fodl" -> "fodled", "nut 60" ->
-// "nutted". The plain word (or a shortcut like "x"/"f"/"q") returns undefined
-// so the default wording ("bet"/"raised", "folded", ...) is used.
+// "nutted", "turboshiiiiif" -> "turboshiiiiif'd". The plain word or bare
+// shortcut ("fold", "f") returns undefined so the default wording is used.
 function getActionVerbPastTense(
   messageText: string,
   action: keyof typeof ACTION_VERB_ROOTS
 ): string | undefined {
   const roots = ACTION_VERB_ROOTS[action];
-  const word = messageText
+  const shortcut = ACTION_SHORTCUTS[action];
+  const tokens = messageText
     .toLowerCase()
     .replace(/'/g, "")
     .split(/\s+/)
     .map((token) => token.replace(/[^a-z]/g, ""))
-    .find((token) => roots.some((root) => token.includes(root)));
+    .filter(Boolean);
+
+  // A decorated shortcut, e.g. "turboshiiiiif" cleans down to "f".
+  const shortcutWord = shortcut
+    ? tokens.find(
+        (token) =>
+          token !== shortcut &&
+          cleanMessageTextKeepPrelude(token) === shortcut
+      )
+    : undefined;
+  if (shortcutWord) {
+    return `${shortcutWord}'d`;
+  }
+
+  const word = tokens.find((token) =>
+    roots.some((root) => token.includes(root))
+  );
   if (!word || word === action) {
     return undefined;
   }

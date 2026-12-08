@@ -3391,6 +3391,16 @@ describe("Poker Durable Object", () => {
 
     await check(env, ctx("bob"), createGenericMessageEvent("bob", "x"));
     expect(sayFn.mock.calls[0][0].text).toContain("*bob* checked!");
+    sayFn.mockClear();
+
+    // Decorated shortcut: "turboshiiiiif" cleans to "f" -> fold
+    // Flop: bob acts first heads-up
+    await fold(
+      env,
+      ctx("bob"),
+      createGenericMessageEvent("bob", "turboshiiiiif")
+    );
+    expect(sayFn.mock.calls[0][0].text).toContain("*bob* turboshiiiiif'd!");
   });
 
   /**
