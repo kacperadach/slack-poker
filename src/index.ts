@@ -5398,6 +5398,10 @@ function getActionVerbPastTense(
   messageText: string,
   action: keyof typeof ACTION_VERB_ROOTS
 ): string | undefined {
+  if (action === "fold" && /\bcut my trash hand\b/i.test(messageText)) {
+    return "cut their trash hand";
+  }
+
   const roots = ACTION_VERB_ROOTS[action];
   const shortcut = ACTION_SHORTCUTS[action];
   const tokens = messageText
