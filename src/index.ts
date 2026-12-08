@@ -4079,6 +4079,7 @@ const MESSAGE_HANDLERS: Record<string, Function> = {
   "^fsearch": searchFlops,
   "^dump$": dumpErrors,
   "^db size$": dbSize,
+  "^curse": curse,
   "^context": context,
   "^stacks": showStacks,
   "^stats$": showStats,
@@ -6191,6 +6192,48 @@ export async function dbSize(
   const size = await stub.getDatabaseSize();
   await context.say({
     text: `DB size: ${size.totalMegabytes} MB (${size.totalBytes.toLocaleString("en-US")} bytes), ${size.pokerGameCount.toLocaleString("en-US")} hands stored`,
+  });
+}
+
+const CURSES = [
+  "May your pocket aces get cracked by 7-2 offsuit. :skull:",
+  "May every flop miss you and every river betray you. :ocean:",
+  "May your flushes always be one card short. :black_cat:",
+  "May you flop top pair into a set every single time. :japanese_goblin:",
+  "May every bluff you make get called by bottom pair. :clown_face:",
+  "May you be dealt the hammer until the end of days. :hammer:",
+  "May your set always run into a straight. :coffin:",
+  "May you fold the winning hand and call off with the losing one. :ghost:",
+  "May the turn give hope and the river take it away. :new_moon_with_face:",
+  "May your all-ins always be coin flips, and may you lose every flip. :coin:",
+];
+
+export async function curse(
+  env: Env,
+  context: SlackAppContextWithChannelId,
+  payload: PostedMessage,
+  meta?: HandlerMeta
+) {
+  const rawMessageText = meta?.messageText ?? payload.text ?? "";
+  const targetId = parseTaggedPlayerId(rawMessageText);
+  if (!targetId) {
+    await context.say({
+      text: ensureNarpBrainOnError(
+        'Who are you cursing? Usage: "curse @username"'
+      ),
+    });
+    return;
+  }
+
+  const curseText = CURSES[Math.floor(Math.random() * CURSES.length)];
+  const caster = `<@${context.userId}>`;
+  const victim = `<@${targetId}>`;
+  const who =
+    targetId === context.userId
+      ? `${caster} has cursed themselves?!`
+      : `${caster} has cursed ${victim}!`;
+  await context.say({
+    text: `:candle: :crystal_ball: :smiling_imp: *A CURSE HAS BEEN CAST* :smiling_imp: :crystal_ball: :candle:\n${who}\n_${curseText}_`,
   });
 }
 
