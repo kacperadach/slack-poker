@@ -19,7 +19,9 @@ import { Card } from "./Card";
 //   Megastraight       1 in 77      6 ranks in a row (may wrap past A)
 //   Three Pair         1 in 51      three different pairs in your 7 cards
 //   Full House         1 in 39
-//   ...then Flush, Straight, Three of a Kind, Two Pair, One Pair, High Card
+//   ...then Flush, Straight, Three of a Kind
+//   Small Straight     1 in 4.7     4 ranks in a row (may wrap past A)
+//   ...then Two Pair, One Pair, High Card
 
 const { evaluateCards, rankCards, rankDescription } = require("phe");
 
@@ -48,6 +50,7 @@ export const TURBO_HAND_RANKING = [
   "Flush",
   "Straight",
   "Three of a Kind",
+  "Small Straight",
   "Two Pair",
   "One Pair",
   "High Card",
@@ -72,9 +75,10 @@ const TIER: Record<string, number> = {
   Flush: 14,
   Straight: 15,
   "Three of a Kind": 16,
-  "Two Pair": 17,
-  "One Pair": 18,
-  "High Card": 19,
+  "Small Straight": 17,
+  "Two Pair": 18,
+  "One Pair": 19,
+  "High Card": 20,
 };
 
 // Room for any within-tier tiebreak (largest is 13^7 for 7 ranked cards).
@@ -137,6 +141,16 @@ function bestRun(
     if (best === null || endValue > best) best = endValue;
   }
   return best;
+}
+
+// Ranks in the run of `length` that ends at `endValue` (from bestRun).
+function runRanks(endValue: number, length: number): Set<string> {
+  const ranks = new Set<string>();
+  for (let i = 0; i < length; i++) {
+    const position = (((endValue - i) % 13) + 13) % 13;
+    ranks.add(position === 0 ? "A" : RANKS[position - 1]);
+  }
+  return ranks;
 }
 
 // Highest ranks not in `used`, strongest first.
@@ -245,6 +259,15 @@ export function evaluateTurboHand(cards: Card[]): TurboHandResult {
   const odds = ["A", "3", "5", "7", "9"];
   if (odds.every((r) => rankSet.has(r))) {
     add("Odds Straight", tiebreak(kickers(rankCounts, new Set(odds), 2)));
+  }
+
+  // Small straight: 4 in a row, end card high, then 3 kickers.
+  const small = bestRun(rankSet, 4);
+  if (small !== null) {
+    add(
+      "Small Straight",
+      tiebreak([small, ...kickers(rankCounts, runRanks(small, 4), 3)])
+    );
   }
 
   // Three pair: three different paired ranks, then the best other card.

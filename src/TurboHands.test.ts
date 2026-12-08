@@ -45,6 +45,10 @@ describe("turbo hand types", () => {
     ["Full House", "2c 2d 2h 5s 5c 9d Kh"],
     ["Straight", "4c 5d 6h 7s 8c Kd Kh"],
     ["Straight", "Ac 2d 3h 4s 5c Jd 9h"],
+    ["Small Straight", "5c 6d 7h 8s Kc 2d Jh"],
+    ["Small Straight", "Kc Ad 2h 3s 7c 9d Jh"],
+    ["Small Straight", "5c 6d 7h 8s 8c 2d Jh"],
+    ["Two Pair", "5c 5d 7h 7s Kc 2d Jh"],
     ["One Pair", "2c 2d 5h 7s 9c Jd Kh"],
   ])("%s: %s", (name, hand) => {
     expect(describeHand(hand)).toBe(name);
@@ -67,6 +71,10 @@ describe("turbo hand types", () => {
       "2c 2d 2h 5s 5c 9d Kh", // full house
       "2h 5h 7h 9h Jh Kc Ad", // flush
       "4c 5d 6h 7s 8c Kd Kh", // straight
+      "4c 4d 4h 7s 9c Kd Jh", // three of a kind
+      "5c 6d 7h 8s Kc 2d Jh", // small straight
+      "5c 5d 7h 7s Kc 2d Jh", // two pair
+      "5c 5d 7h 9s Kc 2d Jh", // one pair
     ];
     const values = order.map(value);
     expect([...values].sort((a, b) => a - b)).toEqual(values);
@@ -120,6 +128,13 @@ describe("turbo hand types", () => {
     // ...and lose to any flush
     expect(value("2h 5h 7h 9h Jh Kc Ad")).toBeLessThan(
       value("Kc Ad 2h 3s 4c 8d Th")
+    );
+    // Small straight: higher end card wins, then kickers
+    expect(value("6c 7d 8h 9s Kc 2d 3h")).toBeLessThan(
+      value("5c 6d 7h 8s Kc Qd Jh")
+    );
+    expect(value("5c 6d 7h 8s Kc Qd 2h")).toBeLessThan(
+      value("5c 6d 7h 8s Kc Jd 2h")
     );
     // Higher megastraight wins
     expect(value("5c 6d 7h 8s 9c Td 2h")).toBeLessThan(
