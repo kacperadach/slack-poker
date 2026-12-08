@@ -31,7 +31,6 @@ import {
   check,
   fold,
   bet,
-  curse,
   preCheck,
   preFold,
   preCall,
@@ -3343,29 +3342,6 @@ describe("Poker Durable Object", () => {
     );
     expect(sayFn.mock.calls[0][0].text).toContain("*alice* turboshifodled!");
     sayFn.mockClear();
-  });
-
-  it("curse @someone casts a curse", async () => {
-    vi.spyOn(Math, "random").mockReturnValue(0);
-    const sayFn = vi.fn();
-    const ctx = createContext({
-      userId: "UCASTER",
-      sayFn,
-      postEphemeralFn: vi.fn(),
-      workspaceId: "test-workspace-curse",
-      channelId: "test-channel-curse",
-    });
-
-    await curse(env, ctx, createGenericMessageEvent("UCASTER", "curse <@UVICTIM>"));
-    expect(sayFn.mock.calls[0][0].text).toMatchInlineSnapshot(`
-      ":candle: :crystal_ball: :smiling_imp: *A CURSE HAS BEEN CAST* :smiling_imp: :crystal_ball: :candle:
-      <@UCASTER> has cursed <@UVICTIM>!
-      _May your aces get cracked by the hammer. :skull:_"
-    `);
-    sayFn.mockClear();
-
-    await curse(env, ctx, createGenericMessageEvent("UCASTER", "curse"));
-    expect(sayFn.mock.calls[0][0].text).toContain("Who are you cursing?");
   });
 
   it("plain action words keep the default wording", async () => {

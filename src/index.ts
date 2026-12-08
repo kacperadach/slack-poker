@@ -4079,7 +4079,6 @@ const MESSAGE_HANDLERS: Record<string, Function> = {
   "^fsearch": searchFlops,
   "^dump$": dumpErrors,
   "^db size$": dbSize,
-  "^curse": curse,
   "^context": context,
   "^stacks": showStacks,
   "^stats$": showStats,
@@ -6217,56 +6216,6 @@ export async function dbSize(
   const size = await stub.getDatabaseSize();
   await context.say({
     text: `DB size: ${size.totalMegabytes} MB (${size.totalBytes.toLocaleString("en-US")} bytes), ${size.pokerGameCount.toLocaleString("en-US")} hands stored`,
-  });
-}
-
-const CURSES = [
-  "May your aces get cracked by the hammer. :skull:",
-  "May you get rivered by a two-outer. :ocean:",
-  "May you lose to runner-runner every single time. :runner:",
-  "May you be drawing dead and not know it. :coffin:",
-  "May your two pair get counterfeited on the river. :black_cat:",
-  "May you always be outkicked. :boot:",
-  "May you always be on the wrong end of set over set. :japanese_goblin:",
-  "May you get slow-rolled at every showdown. :snail:",
-  "May you be card dead until the heat death of the universe. :new_moon_with_face:",
-  "May your nut flush draw brick on every street. :bricks:",
-  "May you flop the idiot end of the straight. :clown_face:",
-  "May your pocket kings always run into aces. :crown:",
-  "May every coin flip land on the other side. :coin:",
-  "May you punt your stack on tilt and be down to a chip and a chair. :chair:",
-  "May every cooler find you. :ice_cube:",
-  "May your bluffs get snap-called and your value bets get folded. :ghost:",
-  "May you fold the nuts face up. :eyes:",
-  "May you run good on the flop and bad on the river forever. :hourglass_flowing_sand:",
-];
-
-export async function curse(
-  env: Env,
-  context: SlackAppContextWithChannelId,
-  payload: PostedMessage,
-  meta?: HandlerMeta
-) {
-  const rawMessageText = meta?.messageText ?? payload.text ?? "";
-  const targetId = parseTaggedPlayerId(rawMessageText);
-  if (!targetId) {
-    await context.say({
-      text: ensureNarpBrainOnError(
-        'Who are you cursing? Usage: "curse @username"'
-      ),
-    });
-    return;
-  }
-
-  const curseText = CURSES[Math.floor(Math.random() * CURSES.length)];
-  const caster = `<@${context.userId}>`;
-  const victim = `<@${targetId}>`;
-  const who =
-    targetId === context.userId
-      ? `${caster} has cursed themselves?!`
-      : `${caster} has cursed ${victim}!`;
-  await context.say({
-    text: `:candle: :crystal_ball: :smiling_imp: *A CURSE HAS BEEN CAST* :smiling_imp: :crystal_ball: :candle:\n${who}\n_${curseText}_`,
   });
 }
 
