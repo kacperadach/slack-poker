@@ -23,6 +23,11 @@ import {
   getStockPriceMessage,
 } from "./StockPrice";
 import { buildShowdownWinPercentageMessage } from "./ShowdownWinPercentage";
+import {
+  describeTurboHand,
+  isTurboChannel,
+  turboHandRankingMessage,
+} from "./TurboHands";
 import { ensureNarpBrainOnError } from "./slackErrorEmoji";
 
 /**
@@ -331,6 +336,7 @@ const FIXED_BLINDS_CHANNEL_OVERRIDES: Record<
 > = {
   C0ARP9UJ2HY: { smallBlind: 10, bigBlind: 20 },
   C0A88UKDTFV: { smallBlind: 10, bigBlind: 20 },
+  C0CQHB6L0RJ: { smallBlind: 10, bigBlind: 20 }, // Turbo Poker
 };
 
 function getBlindOverrideForChannel(channelId: string) {
@@ -2488,6 +2494,7 @@ export class PokerDurableObject extends DurableObject<Env> {
     handlerKey: string;
     slackMessageTs: string;
     timestamp: number;
+    variant?: "turbo";
   }): Promise<IgnoredMutationResult | { ok: true } | { ok: false; blockingPlayerId: string }> {
     const channelState = this.loadChannelGameState(
       data.workspaceId,
@@ -2519,6 +2526,9 @@ export class PokerDurableObject extends DurableObject<Env> {
     }
 
     const newGameInstance = new TexasHoldem();
+    if (data.variant === "turbo") {
+      newGameInstance.setVariant("turbo");
+    }
     this.saveChannelGameState(
       data.workspaceId,
       data.channelId,
@@ -3927,6 +3937,7 @@ const NO_GAME_EXISTS_MESSAGE = ensureNarpBrainOnError(
 
 const MESSAGE_HANDLERS: Record<string, Function> = {
   "^new game": newGame,
+  "^hands$": turboHands,
   "^join table": joinGame,
   "^leave table": leaveGame,
   "^buy in": buyIn,
@@ -4428,7 +4439,9 @@ export async function context(
         const suit = card.getSuit().charAt(0).toLowerCase();
         return `${rank}${suit}`;
       });
-      handDescription = rankDescription[rankCards(cardStrings)];
+      handDescription = game.isTurbo()
+        ? describeTurboHand([...communityCards, ...playerCards])
+        : rankDescription[rankCards(cardStrings)];
       if (handDescription == "High Card") {
         handDescription = "Ass";
       }
@@ -6323,6 +6336,31 @@ export async function newGame(
   payload: PostedMessage,
   meta?: HandlerMeta
 ) {
+  // The Turbo Poker channel always gets a Turbo Poker game (extra hand types, see
+  // TurboHands.ts); every other channel gets standard poker.
+  const variant = isTurboChannel(context.channelId) ? "turbo" : undefined;
+  await createGame(env, context, payload, meta, variant);
+}
+
+// "turbo hands" / "hands": Turbo Poker channel only; ignored elsewhere so
+// regular channels are unaffected.
+export async function turboHands(
+  _env: Env,
+  context: SlackAppContextWithChannelId
+) {
+  if (!isTurboChannel(context.channelId)) {
+    return;
+  }
+  await context.say({ text: turboHandRankingMessage() });
+}
+
+async function createGame(
+  env: Env,
+  context: SlackAppContextWithChannelId,
+  payload: PostedMessage,
+  meta: HandlerMeta | undefined,
+  variant: "turbo" | undefined
+) {
   const stub = getDurableObject(env, context);
   const messageText = meta?.messageText ?? payload.text ?? "";
   const normalizedText = meta?.normalizedText ?? cleanMessageText(messageText);
@@ -6339,6 +6377,7 @@ export async function newGame(
     handlerKey,
     slackMessageTs,
     timestamp,
+    variant,
   });
 
   if (!result.ok) {
@@ -6353,6 +6392,12 @@ export async function newGame(
     return;
   }
 
+  if (variant === "turbo") {
+    await context.say({
+      text: `New *Turbo Poker* game created! :black_joker:\n\n${turboHandRankingMessage()}`,
+    });
+    return;
+  }
   await context.say({ text: `New Poker Game created!` });
 }
 
@@ -6531,7 +6576,8 @@ async function sendEventsWithPlayerIds(
     }
   }
 
-  if (gameState && !isVitestRuntime()) {
+  // Win percentages only know standard hands, so skip them in turbo games.
+  if (gameState && gameState.variant !== "turbo" && !isVitestRuntime()) {
     try {
       const showdownWinPercentageMessage =
         await buildShowdownWinPercentageMessage(

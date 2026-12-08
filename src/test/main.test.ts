@@ -23,6 +23,7 @@ import {
   buyIn,
   joinGame,
   newGame,
+  turboHands,
   preDeal,
   preNH,
   preAH,
@@ -3342,6 +3343,67 @@ describe("Poker Durable Object", () => {
     );
     expect(sayFn.mock.calls[0][0].text).toContain("*alice* turboshifodled!");
     sayFn.mockClear();
+  });
+
+  it("new game is Turbo Poker only in the Turbo Poker channel", async () => {
+    const workspaceId = "test-workspace-turbo";
+    const sayFn = vi.fn();
+    const ctx = (channelId: string) =>
+      createContext({
+        userId: "alice",
+        sayFn,
+        postEphemeralFn: vi.fn(),
+        workspaceId,
+        channelId,
+      });
+
+    // Turbo Poker channel
+    const turboChannel = "C0CQHB6L0RJ";
+    await newGame(env, ctx(turboChannel), createGenericMessageEvent("alice", "new game"));
+    expect(sayFn.mock.calls[0][0].text).toContain("New *Turbo Poker* game created!");
+    expect(sayFn.mock.calls[0][0].text).toContain("1. Turbo Straight Flush");
+    expect(
+      (await getGameState(getStub({ workspaceId, channelId: turboChannel }), workspaceId, turboChannel)).variant
+    ).toBe("turbo");
+    sayFn.mockClear();
+
+    // Turbo Poker plays 10/20
+    await joinGame(env, ctx(turboChannel), createGenericMessageEvent("alice"));
+    await joinGame(
+      env,
+      createContext({ userId: "bob", sayFn, postEphemeralFn: vi.fn(), workspaceId, channelId: turboChannel }),
+      createGenericMessageEvent("bob")
+    );
+    await buyIn(env, ctx(turboChannel), createGenericMessageEvent("alice", "buy in 500"));
+    await buyIn(
+      env,
+      createContext({ userId: "bob", sayFn, postEphemeralFn: vi.fn(), workspaceId, channelId: turboChannel }),
+      createGenericMessageEvent("bob", "buy in 500")
+    );
+    await startRound(env, ctx(turboChannel), createGenericMessageEvent("alice"));
+    const turboState = await getGameState(
+      getStub({ workspaceId, channelId: turboChannel }),
+      workspaceId,
+      turboChannel
+    );
+    expect(turboState.smallBlind).toBe(10);
+    expect(turboState.bigBlind).toBe(20);
+    sayFn.mockClear();
+
+    // "hands" shows the ranking in the Turbo Poker channel only
+    await turboHands(env, ctx(turboChannel));
+    expect(sayFn.mock.calls[0][0].text).toContain("Turbo Poker hands");
+    sayFn.mockClear();
+    await turboHands(env, ctx("test-channel-normal"));
+    expect(sayFn).not.toHaveBeenCalled();
+
+    // Any other channel stays standard
+    const normalChannel = "test-channel-normal";
+    await newGame(env, ctx(normalChannel), createGenericMessageEvent("alice", "new game"));
+    expect(sayFn.mock.calls[0][0].text).toBe("New Poker Game created!");
+    expect(
+      (await getGameState(getStub({ workspaceId, channelId: normalChannel }), workspaceId, normalChannel)).variant
+    ).toBeUndefined();
   });
 
   it("plain action words keep the default wording", async () => {

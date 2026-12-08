@@ -3,6 +3,7 @@ import { Deck } from "./Deck";
 import { Player } from "./Player";
 import { GameEvent } from "./GameEvent";
 import { CAMDEN_USER_ID } from "./users";
+import { evaluateTurboHand, describeTurboHand } from "./TurboHands";
 
 const { rankDescription, evaluateCards, rankCards } = require("phe");
 
@@ -128,6 +129,10 @@ export interface HandJustEnded {
   wentToShowdown: boolean;
 }
 
+// "turbo" games (the Turbo Poker channel, see TurboHands.ts) add extra hand types, see
+// TurboHands.ts. Standard games are unaffected.
+export type GameVariant = "standard" | "turbo";
+
 export interface HandHistoryState {
   handStartSnapshot: HandStartSnapshot | null;
   actionHistory: HandAction[];
@@ -152,6 +157,8 @@ export class TexasHoldem {
   private lastRaiseAmount: number;
   private playerPositions: Map<string, number>;
   private preDealId: string | undefined = undefined;
+  // Channel blinds to use when a queued pre-deal starts the next hand.
+  private preDealBlinds: BlindOverride | undefined;
   private events: GameEvent[];
   private bettingHistory: BettingAction[];
   private handStartChips: Map<string, number>;
@@ -161,6 +168,7 @@ export class TexasHoldem {
   private handEndSnapshot: HandEndSnapshot | null;
   private handJustEnded: HandJustEnded | null = null;
   private straddleId: string | undefined;
+  private variant: GameVariant;
 
   constructor(
     updated: string | undefined = undefined,
@@ -185,7 +193,9 @@ export class TexasHoldem {
     actionHistory: HandAction[] = [],
     boardSnapshot: BoardSnapshot = { flop: [], turn: [], river: [] },
     handEndSnapshot: HandEndSnapshot | null = null,
-    straddleId: string | undefined = undefined
+    straddleId: string | undefined = undefined,
+    variant: GameVariant = "standard",
+    preDealBlinds: BlindOverride | undefined = undefined
   ) {
     this.updated = updated;
     this.gameState = gameState;
@@ -211,6 +221,8 @@ export class TexasHoldem {
     this.boardSnapshot = boardSnapshot;
     this.handEndSnapshot = handEndSnapshot;
     this.straddleId = straddleId;
+    this.variant = variant;
+    this.preDealBlinds = preDealBlinds;
   }
 
   public progressGame(): void {
@@ -740,8 +752,10 @@ export class TexasHoldem {
 
     if (this.preDealId) {
       const preDealPlayerId = this.preDealId;
+      const preDealBlinds = this.preDealBlinds;
       this.preDealId = undefined;
-      this.startRound(preDealPlayerId);
+      this.preDealBlinds = undefined;
+      this.startRound(preDealPlayerId, preDealBlinds);
     }
   }
 
@@ -1077,6 +1091,7 @@ export class TexasHoldem {
     }
 
     this.preDealId = playerId;
+    this.preDealBlinds = blindOverride;
     this.events.push(new GameEvent(`${playerId} is pre-dealing!`));
   }
 
@@ -1957,11 +1972,22 @@ export class TexasHoldem {
     };
   }
 
+  public isTurbo(): boolean {
+    return this.variant === "turbo";
+  }
+
+  public setVariant(variant: GameVariant): void {
+    this.variant = variant;
+  }
+
   public evaluateHand(cards: Card[]): any {
     if (cards.length !== 7) {
       throw new Error(
         "A hand must consist of exactly 7 cards (2 hole cards + 5 community cards)"
       );
+    }
+    if (this.variant === "turbo") {
+      return evaluateTurboHand(cards);
     }
 
     const cardStrings = cards.map((card) => {
@@ -2301,7 +2327,10 @@ export class TexasHoldem {
         ? `${playerId} revealed card ${(cardIndexToReveal as number) + 1}`
         : `Your card ${(cardIndexToReveal as number) + 1}`;
     } else if (this.communityCards.length > 0) {
-      let handDescription = rankDescription[rankCards(cardStrings)];
+      let handDescription =
+        this.variant === "turbo"
+          ? describeTurboHand([...this.communityCards, ...cards])
+          : rankDescription[rankCards(cardStrings)];
       if (handDescription == "High Card") {
         handDescription = "Ass";
       }
@@ -2414,7 +2443,9 @@ export class TexasHoldem {
       lastRaiseAmount: this.lastRaiseAmount,
       playerPositions: Array.from(this.playerPositions.entries()),
       preDealId: this.preDealId,
+      ...(this.preDealBlinds ? { preDealBlinds: this.preDealBlinds } : {}),
       straddleId: this.straddleId,
+      ...(this.variant === "turbo" ? { variant: this.variant } : {}),
       bettingHistory: this.bettingHistory,
       handStartChips: Array.from(this.handStartChips.entries()),
       handHistory: this.serializeHandHistory(),
@@ -2518,7 +2549,9 @@ export class TexasHoldem {
       deserializeHandEndSnapshot(
         handHistory.handEndSnapshot ?? data.handEndSnapshot
       ),
-      data.straddleId
+      data.straddleId,
+      data.variant === "turbo" ? "turbo" : "standard",
+      data.preDealBlinds ?? undefined
     );
     return game;
   }
@@ -2601,7 +2634,9 @@ export class TexasHoldem {
         | number
       )[][],
       preDealId: this.preDealId,
+      ...(this.preDealBlinds ? { preDealBlinds: this.preDealBlinds } : {}),
       straddleId: this.straddleId,
+      ...(this.variant === "turbo" ? { variant: this.variant } : {}),
       bettingHistory: this.bettingHistory,
       handStartChips: Array.from(this.handStartChips.entries()),
       handHistory: this.serializeHandHistory(),
