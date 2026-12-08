@@ -1297,7 +1297,7 @@ export class TexasHoldem {
   // 	// this.dealFlop();
   // }
 
-  public fold(playerId: string): string {
+  public fold(playerId: string, verb?: string): string {
     // Can only fold during an active round
     if (this.gameState === GameState.WaitingForPlayers) {
       this.events.push(
@@ -1314,7 +1314,7 @@ export class TexasHoldem {
       return "Not your turn to fold";
     }
 
-    let message = `${playerId} folded!`;
+    let message = `${playerId} ${verb ?? "folded"}!`;
 
     if (
       this.currentBetAmount == 0 ||
@@ -1400,7 +1400,7 @@ export class TexasHoldem {
     this.events.push(new GameEvent(`${playerId} pre-checked!`));
   }
 
-  public check(playerId: string): string {
+  public check(playerId: string, verb?: string): string {
     if (this.gameState === GameState.WaitingForPlayers) {
       this.events.push(
         new GameEvent(`${playerId} Cannot check, round has not started!`)
@@ -1429,7 +1429,7 @@ export class TexasHoldem {
       return "Cannot check, there are active bets";
     }
 
-    this.events.push(new GameEvent(`${playerId} checked!`));
+    this.events.push(new GameEvent(`${playerId} ${verb ?? "checked"}!`));
 
     player.setHadTurnThisRound(true);
     this.bettingHistory.push({
@@ -1484,7 +1484,9 @@ export class TexasHoldem {
     this.events.push(new GameEvent(`${playerId} pre-bet ${amount}!`));
   }
 
-  public bet(playerId: string, amount: number): string {
+  // verb: past-tense word for the action message (e.g. "turboshidonked");
+  // defaults to "bet" / "raised". Same for fold/check/call.
+  public bet(playerId: string, amount: number, verb?: string): string {
     if (this.gameState === GameState.WaitingForPlayers) {
       this.events.push(
         new GameEvent(`${playerId} Cannot bet, game is not active!`)
@@ -1595,7 +1597,7 @@ export class TexasHoldem {
     
     this.events.push(
       new GameEvent(
-        `${playerId} ${isRaise ? "raised" : "bet"} ${roundedAmount} chips!${player.getIsAllIn() ? " *:rotating_light: ALL-IN :rotating_light:*" : ""} Total Pot: ${
+        `${playerId} ${verb ?? (isRaise ? "raised" : "bet")} ${roundedAmount} chips!${player.getIsAllIn() ? " *:rotating_light: ALL-IN :rotating_light:*" : ""} Total Pot: ${
           this.currentPot
         }`
       )
@@ -1642,7 +1644,7 @@ export class TexasHoldem {
     this.events.push(new GameEvent(`${playerId} pre-called!`));
   }
 
-  public call(playerId: string): string {
+  public call(playerId: string, verb?: string): string {
     if (this.gameState === GameState.WaitingForPlayers) {
       this.events.push(
         new GameEvent(`${playerId} cannot call, round has not started!`)
@@ -1701,8 +1703,8 @@ export class TexasHoldem {
     );
 
     const message = player.getIsAllIn()
-      ? `${playerId} called ${this.currentBetAmount} chips *:rotating_light: ALL-IN :rotating_light:* Total Pot: ${this.currentPot}`
-      : `${playerId} called ${this.currentBetAmount} chips! Total Pot: ${this.currentPot}`;
+      ? `${playerId} ${verb ?? "called"} ${this.currentBetAmount} chips *:rotating_light: ALL-IN :rotating_light:* Total Pot: ${this.currentPot}`
+      : `${playerId} ${verb ?? "called"} ${this.currentBetAmount} chips! Total Pot: ${this.currentPot}`;
 
     this.events.push(new GameEvent(message));
 

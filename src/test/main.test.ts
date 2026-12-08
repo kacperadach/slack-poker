@@ -3295,6 +3295,80 @@ describe("Poker Durable Object", () => {
     );
   });
 
+  it("bet message uses past tense of the typed bet word", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.33);
+    const workspaceId = "test-workspace-bet-verb";
+    const channelId = "test-channel-bet-verb";
+    const sayFn = vi.fn();
+    const postEphemeralFn = vi.fn();
+    const ctx = (userId: string) =>
+      createContext({ userId, sayFn, postEphemeralFn, workspaceId, channelId });
+
+    await newGame(env, ctx("alice"), createGenericMessageEvent("alice"));
+    await joinGame(env, ctx("alice"), createGenericMessageEvent("alice"));
+    await joinGame(env, ctx("bob"), createGenericMessageEvent("bob"));
+    await buyIn(env, ctx("alice"), createGenericMessageEvent("alice", "buy in 500"));
+    await buyIn(env, ctx("bob"), createGenericMessageEvent("bob", "buy in 500"));
+    await startRound(env, ctx("alice"), createGenericMessageEvent("alice"));
+    sayFn.mockClear();
+
+    await bet(
+      env,
+      ctx("alice"),
+      createGenericMessageEvent("alice", "turboshidonk 160")
+    );
+    expect(sayFn.mock.calls[0][0].text).toContain(
+      "*alice* turboshidonked 160 chips!"
+    );
+    sayFn.mockClear();
+
+    await bet(env, ctx("bob"), createGenericMessageEvent("bob", "nut 400"));
+    expect(sayFn.mock.calls[0][0].text).toContain("*bob* nutted 400 chips!");
+    sayFn.mockClear();
+
+    await call(env, ctx("alice"), createGenericMessageEvent("alice", "qall"));
+    expect(sayFn.mock.calls[0][0].text).toContain("*alice* qalled 400 chips!");
+    sayFn.mockClear();
+
+    // Flop: bob (BB) acts first heads-up
+    await check(env, ctx("bob"), createGenericMessageEvent("bob", "chexk"));
+    expect(sayFn.mock.calls[0][0].text).toContain("*bob* chexked!");
+    sayFn.mockClear();
+
+    await fold(
+      env,
+      ctx("alice"),
+      createGenericMessageEvent("alice", "turboshifodl")
+    );
+    expect(sayFn.mock.calls[0][0].text).toContain("*alice* turboshifodled!");
+    sayFn.mockClear();
+  });
+
+  it("plain action words keep the default wording", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.33);
+    const workspaceId = "test-workspace-plain-verb";
+    const channelId = "test-channel-plain-verb";
+    const sayFn = vi.fn();
+    const postEphemeralFn = vi.fn();
+    const ctx = (userId: string) =>
+      createContext({ userId, sayFn, postEphemeralFn, workspaceId, channelId });
+
+    await newGame(env, ctx("alice"), createGenericMessageEvent("alice"));
+    await joinGame(env, ctx("alice"), createGenericMessageEvent("alice"));
+    await joinGame(env, ctx("bob"), createGenericMessageEvent("bob"));
+    await buyIn(env, ctx("alice"), createGenericMessageEvent("alice", "buy in 500"));
+    await buyIn(env, ctx("bob"), createGenericMessageEvent("bob", "buy in 500"));
+    await startRound(env, ctx("alice"), createGenericMessageEvent("alice"));
+    sayFn.mockClear();
+
+    await call(env, ctx("alice"), createGenericMessageEvent("alice", "q"));
+    expect(sayFn.mock.calls[0][0].text).toContain("*alice* called");
+    sayFn.mockClear();
+
+    await check(env, ctx("bob"), createGenericMessageEvent("bob", "x"));
+    expect(sayFn.mock.calls[0][0].text).toContain("*bob* checked!");
+  });
+
   /**
    * Game Scenario 15b: Reveal Single Card Command
    *

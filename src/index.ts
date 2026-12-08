@@ -2697,7 +2697,10 @@ export class PokerDurableObject extends DurableObject<Env> {
       data.channelId
     )!;
     const game = TexasHoldem.fromJson(activeGame.game);
-    game.fold(data.playerId);
+    game.fold(
+      data.playerId,
+      getActionVerbPastTense(data.messageText, "fold")
+    );
     this.finalizeHandIfEnded(
       data.workspaceId,
       data.channelId,
@@ -2738,7 +2741,10 @@ export class PokerDurableObject extends DurableObject<Env> {
       data.channelId
     )!;
     const game = TexasHoldem.fromJson(activeGame.game);
-    game.check(data.playerId);
+    game.check(
+      data.playerId,
+      getActionVerbPastTense(data.messageText, "check")
+    );
     this.finalizeHandIfEnded(
       data.workspaceId,
       data.channelId,
@@ -2779,7 +2785,10 @@ export class PokerDurableObject extends DurableObject<Env> {
       data.channelId
     )!;
     const game = TexasHoldem.fromJson(activeGame.game);
-    game.call(data.playerId);
+    game.call(
+      data.playerId,
+      getActionVerbPastTense(data.messageText, "call")
+    );
     this.finalizeHandIfEnded(
       data.workspaceId,
       data.channelId,
@@ -2821,7 +2830,11 @@ export class PokerDurableObject extends DurableObject<Env> {
       data.channelId
     )!;
     const game = TexasHoldem.fromJson(activeGame.game);
-    game.bet(data.playerId, data.amount);
+    game.bet(
+      data.playerId,
+      data.amount,
+      getActionVerbPastTense(data.messageText, "bet")
+    );
     this.finalizeHandIfEnded(
       data.workspaceId,
       data.channelId,
@@ -5359,6 +5372,44 @@ export async function preBet(
   }
 
   await sendGameStateMessages(env, context, result.game);
+}
+
+// Words that trigger each action (aliases and misspellings included).
+const ACTION_VERB_ROOTS = {
+  bet: ["bet", "donk", "nut"],
+  fold: ["fold", "fodl"],
+  check: ["check", "chexk", "cjecl", "cbecmk"],
+  call: ["call", "qall"],
+} as const;
+
+// Past tense of the action word the player typed, for the action message:
+// "turboshidonk 60" -> "turboshidonked", "fodl" -> "fodled", "nut 60" ->
+// "nutted". The plain word (or a shortcut like "x"/"f"/"q") returns undefined
+// so the default wording ("bet"/"raised", "folded", ...) is used.
+function getActionVerbPastTense(
+  messageText: string,
+  action: keyof typeof ACTION_VERB_ROOTS
+): string | undefined {
+  const roots = ACTION_VERB_ROOTS[action];
+  const word = messageText
+    .toLowerCase()
+    .replace(/'/g, "")
+    .split(/\s+/)
+    .map((token) => token.replace(/[^a-z]/g, ""))
+    .find((token) => roots.some((root) => token.includes(root)));
+  if (!word || word === action) {
+    return undefined;
+  }
+  if (word.endsWith("bet")) {
+    return word;
+  }
+  if (word.endsWith("nut")) {
+    return `${word}ted`;
+  }
+  if (word.endsWith("e")) {
+    return `${word}d`;
+  }
+  return `${word}ed`;
 }
 
 export async function bet(
