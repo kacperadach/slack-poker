@@ -1014,6 +1014,45 @@ describe("Poker Durable Object", () => {
     expect(channelState?.activeGameId).toBeNull();
   });
 
+  it("'f <anything>' folds", async () => {
+    const workspaceId = "f-anything-workspace";
+    const channelId = "f-anything-channel";
+    const sayFn = vi.fn();
+    const marcusContext = createContext({
+      userId: MARCUS_USER_ID,
+      sayFn,
+      workspaceId,
+      channelId,
+    });
+    const camdenContext = createContext({
+      userId: CAMDEN_USER_ID,
+      sayFn,
+      workspaceId,
+      channelId,
+    });
+    const stub = getStub({ workspaceId, channelId });
+
+    await newGame(env, marcusContext, createGenericMessageEvent(MARCUS_USER_ID));
+    await joinGame(env, marcusContext, createGenericMessageEvent(MARCUS_USER_ID));
+    await joinGame(env, camdenContext, createGenericMessageEvent(CAMDEN_USER_ID));
+    await buyIn(env, marcusContext, createGenericMessageEvent(MARCUS_USER_ID, "buy in 100"));
+    await buyIn(env, camdenContext, createGenericMessageEvent(CAMDEN_USER_ID, "buy in 100"));
+    await startRound(env, marcusContext, createGenericMessageEvent(MARCUS_USER_ID, "deal"));
+
+    const gameState = await getGameState(stub, workspaceId, channelId);
+    const currentPlayer = gameState.activePlayers[gameState.currentPlayerIndex];
+    sayFn.mockClear();
+    await fold(
+      env,
+      createContext({ userId: currentPlayer.id, sayFn, workspaceId, channelId }),
+      createGenericMessageEvent(currentPlayer.id, "f this hand")
+    );
+
+    const said = sayFn.mock.calls.map((call) => JSON.stringify(call[0])).join("\n");
+    expect(said).toContain("folded!");
+    expect(said).not.toContain(":nh:");
+  });
+
   it("won't pre-nh if no game exists", async () => {
     const workspaceId = "test-workspace";
     const channelId = "test-channel";

@@ -4075,7 +4075,7 @@ const MESSAGE_HANDLERS: Record<string, Function> = {
   "^i choose to donk": bet,
   "^d$": showCards,
   "^f$": fold,
-  "^f\\s+nh$": fold,
+  "^f\\s": fold,
   "^straddle": straddle,
   "^stradle": straddle,
   "^unstraddle": unstraddle,
