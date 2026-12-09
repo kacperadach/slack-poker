@@ -706,6 +706,8 @@ export class TexasHoldem {
       );
     }
 
+    this.pushFoldedPlayerWouldHaveHadEvents();
+
     this.activePlayers.forEach((player) => {
       if (player.getPreNH()) {
         this.events.push(new GameEvent(`${player.getId()} says :nh:`));
@@ -1970,6 +1972,58 @@ export class TexasHoldem {
       splitAmount: winnings,
       amountsByPlayerId,
     };
+  }
+
+  // Privately tell each player who folded what they would have had on the full
+  // board. At a showdown the remaining hands are public, so also say whether
+  // they would have won; when the pot went uncontested, the winner's cards
+  // stay hidden and there's no verdict.
+  private pushFoldedPlayerWouldHaveHadEvents(): void {
+    if (this.communityCards.length !== 5) return;
+
+    const stillIn = this.activePlayers.filter(
+      (player) =>
+        !this.foldedPlayers.has(player.getId()) &&
+        player.getCards().length === 2
+    );
+    const wentToShowdown = stillIn.length > 1;
+    const bestShowdownValue = wentToShowdown
+      ? Math.min(
+          ...stillIn.map(
+            (player) =>
+              this.evaluateHand([...player.getCards(), ...this.communityCards])
+                .value
+          )
+        )
+      : undefined;
+
+    this.activePlayers.forEach((player) => {
+      if (
+        !this.foldedPlayers.has(player.getId()) ||
+        player.getCards().length !== 2
+      ) {
+        return;
+      }
+      const hand = this.evaluateHand([
+        ...player.getCards(),
+        ...this.communityCards,
+      ]);
+      let verdict = "";
+      if (bestShowdownValue !== undefined) {
+        if (hand.value < bestShowdownValue) verdict = " and would have won";
+        else if (hand.value === bestShowdownValue)
+          verdict = " and would have chopped";
+        else verdict = " and would have lost";
+      }
+      this.events.push(
+        new GameEvent(
+          `You folded. You would have had ${hand.description}${verdict}.`,
+          player.getCards(),
+          true,
+          player.getId()
+        )
+      );
+    });
   }
 
   public isTurbo(): boolean {

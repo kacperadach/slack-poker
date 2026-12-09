@@ -6462,6 +6462,9 @@ async function sendEventsWithPlayerIds(
     Boolean(gameState.handJustEnded);
 
   let publicMessages: string[] = [];
+  // Sent after the public batch, so e.g. "you would have had..." lands after
+  // the showdown it refers to.
+  const ephemeralMessages: { user: string; text: string }[] = [];
 
   for (const event of filteredEvents) {
     let message = event.description;
@@ -6533,11 +6536,7 @@ async function sendEventsWithPlayerIds(
     const slackMessage = ensureNarpBrainOnError(message);
 
     if (event.ephemeral) {
-      await context.client.chat.postEphemeral({
-        channel: context.channelId,
-        user: event.playerId,
-        text: slackMessage,
-      });
+      ephemeralMessages.push({ user: event.playerId, text: slackMessage });
     } else {
       publicMessages.push(slackMessage);
     }
@@ -6584,6 +6583,14 @@ async function sendEventsWithPlayerIds(
       }
       throw error;
     }
+  }
+
+  for (const { user, text } of ephemeralMessages) {
+    await context.client.chat.postEphemeral({
+      channel: context.channelId,
+      user,
+      text,
+    });
   }
 
   // Win percentages only know standard hands, so skip them in turbo games.

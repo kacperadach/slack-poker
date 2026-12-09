@@ -752,6 +752,38 @@ describe("Poker Durable Object", () => {
     });
   });
 
+  it("privately tells a folded player what they would have had at showdown", async () => {
+    const game = new TexasHoldem();
+    game.addPlayer(MARCUS_USER_ID);
+    game.addPlayer(CAMDEN_USER_ID);
+    game.addPlayer(YUVI_USER_ID);
+    game.buyIn(MARCUS_USER_ID, 100);
+    game.buyIn(CAMDEN_USER_ID, 200);
+    game.buyIn(YUVI_USER_ID, 200);
+
+    game.startRound(CAMDEN_USER_ID);
+    game.allIn(MARCUS_USER_ID);
+    game.call(CAMDEN_USER_ID);
+    game.fold(YUVI_USER_ID);
+
+    const events = game.getEvents().map((event) => event.toJson());
+    const privateEvents = events.filter(
+      (event) => event.ephemeral && event.description.startsWith("You folded")
+    );
+    expect(privateEvents).toHaveLength(1);
+    expect(privateEvents[0].playerId).toBe(YUVI_USER_ID);
+    expect(privateEvents[0].cards).toHaveLength(2);
+    expect(privateEvents[0].description).toMatch(
+      /^You folded\. You would have had .+ and would have (won|chopped|lost)\.$/
+    );
+    // Sent after the showdown results.
+    const lastPublicIndex = events
+      .map((event) => event.description)
+      .reduce((last, description, index) => description.includes("pot of") ? index : last, -1);
+    expect(lastPublicIndex).toBeGreaterThan(-1);
+    expect(events.indexOf(privateEvents[0])).toBeGreaterThan(lastPublicIndex);
+  });
+
   it("does not create a hand row or increment game id when deal fails to start", async () => {
     const workspaceId = "failed-start-workspace";
     const channelId = "failed-start-channel";
@@ -1018,6 +1050,7 @@ describe("Poker Durable Object", () => {
     const workspaceId = "f-anything-workspace";
     const channelId = "f-anything-channel";
     const sayFn = vi.fn();
+    const postEphemeralFn = vi.fn();
     const marcusContext = createContext({
       userId: MARCUS_USER_ID,
       sayFn,
@@ -1044,13 +1077,18 @@ describe("Poker Durable Object", () => {
     sayFn.mockClear();
     await fold(
       env,
-      createContext({ userId: currentPlayer.id, sayFn, workspaceId, channelId }),
+      createContext({ userId: currentPlayer.id, sayFn, postEphemeralFn, workspaceId, channelId }),
       createGenericMessageEvent(currentPlayer.id, "f this hand")
     );
 
     const said = sayFn.mock.calls.map((call) => JSON.stringify(call[0])).join("\n");
     expect(said).toContain("folded!");
     expect(said).not.toContain(":nh:");
+    expect(postEphemeralFn).toHaveBeenCalledTimes(1);
+    const [privateMessage] = postEphemeralFn.mock.calls[0];
+    expect(privateMessage.user).toBe(currentPlayer.id);
+    expect(privateMessage.text).toMatch(/^You folded\. You would have had [^.]+\.\n/);
+    expect(privateMessage.text).not.toContain("would have won");
   });
 
   it("won't pre-nh if no game exists", async () => {
