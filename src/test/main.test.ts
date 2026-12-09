@@ -1704,6 +1704,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*alice* raised 160 chips! Total Pot: 240
+      *NEW* bet: 160, 1 bets seen
       <@bob>'s turn",
           },
         ],
@@ -1751,6 +1752,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*bob* bet 100 chips! Total Pot: 420
+      *NEW* bet: 100, 2 bets seen
       <@alice>'s turn",
           },
         ],
@@ -1801,6 +1803,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*bob* bet 150 chips! Total Pot: 670
+      *NEW* bet: 150, 3 bets seen
       <@alice>'s turn",
           },
         ],
@@ -1943,6 +1946,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*player1* raised 300 chips! *:rotating_light: ALL-IN :rotating_light:* Total Pot: 380
+      *NEW* bet: 300, 1 bets seen
       <@player2>'s turn",
           },
         ],
@@ -2161,6 +2165,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*charlie* bet 100 chips! Total Pot: 300
+      *NEW* bet: 100, 1 bets seen
       <@alice>'s turn",
           },
         ],
@@ -2326,6 +2331,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*victim* bet 100 chips! Total Pot: 260
+      *NEW* bet: 100, 1 bets seen
       <@trapper>'s turn",
           },
         ],
@@ -2351,6 +2357,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*trapper* raised 300 chips! Total Pot: 560
+      *NEW* bet: 300, 2 bets seen
       <@victim>'s turn",
           },
         ],
@@ -2996,6 +3003,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*player2* bet 100 chips! Total Pot: 260
+      *NEW* bet: 100, 1 bets seen
       <@player1>'s turn",
           },
         ],
@@ -3811,6 +3819,19 @@ describe("Poker Durable Object", () => {
     expect(flopsCount2).toBeGreaterThanOrEqual(1);
   });
 
+  it("bet amounts are only new the first time per channel", async () => {
+    const stub = env.POKER_DURABLE_OBJECT.get(
+      env.POKER_DURABLE_OBJECT.idFromName("bet-tracking")
+    );
+    const results = await runInDurableObject(stub, async (instance: any) => [
+      instance.recordBetAmount("T1", "C1", 150, "alice", 1),
+      instance.recordBetAmount("T1", "C1", 150, "bob", 2),
+      instance.recordBetAmount("T1", "C1", 151, "bob", 3),
+      instance.recordBetAmount("T1", "C2", 150, "bob", 4),
+    ]);
+    expect(results).toEqual([1, null, 2, 1]);
+  });
+
   /**
    * Game Scenario 18: Pre-Bet
    *
@@ -3915,6 +3936,7 @@ describe("Poker Durable Object", () => {
             "text": "*bob* called 80 chips! Total Pot: 240
       *charlie* is pre-moving!
       *charlie* raised 200 chips! Total Pot: 360
+      *NEW* bet: 200, 1 bets seen
       <@alice>'s turn",
           },
         ],

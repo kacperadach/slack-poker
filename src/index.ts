@@ -435,6 +435,17 @@ export class PokerDurableObject extends DurableObject<Env> {
 		`);
 
     this.sql.exec(`
+			CREATE TABLE IF NOT EXISTS BetAmounts (
+				workspaceId TEXT NOT NULL,
+				channelId TEXT NOT NULL,
+				amount INTEGER NOT NULL,
+				playerId TEXT,
+				createdAt INTEGER NOT NULL,
+				PRIMARY KEY (workspaceId, channelId, amount)
+			);
+		`);
+
+    this.sql.exec(`
 			CREATE TABLE IF NOT EXISTS PlayerHandFacts (
 				workspaceId TEXT NOT NULL,
 				channelId TEXT NOT NULL,
@@ -776,6 +787,38 @@ export class PokerDurableObject extends DurableObject<Env> {
       channelId
     );
     return result.one().count as number;
+  }
+
+  // Records a bet amount for the channel. If it had never been bet before,
+  // returns how many distinct amounts have now been seen; otherwise null.
+  recordBetAmount(
+    workspaceId: string,
+    channelId: string,
+    amount: number,
+    playerId: string,
+    createdAt: number
+  ): number | null {
+    const cursor = this.sql.exec(
+      `
+			INSERT OR IGNORE INTO BetAmounts (workspaceId, channelId, amount, playerId, createdAt)
+			VALUES (?, ?, ?, ?, ?)
+		`,
+      workspaceId,
+      channelId,
+      amount,
+      playerId,
+      createdAt
+    );
+    if (cursor.rowsWritten === 0) {
+      return null;
+    }
+    return this.sql
+      .exec(
+        `SELECT COUNT(*) AS count FROM BetAmounts WHERE workspaceId = ? AND channelId = ?`,
+        workspaceId,
+        channelId
+      )
+      .one().count as number;
   }
 
   async getFlop(workspaceId: string, channelId: string, flop: string) {
@@ -6469,6 +6512,19 @@ async function sendEventsWithPlayerIds(
   for (const event of filteredEvents) {
     let message = event.description;
 
+    if (typeof event.betAmount === "number") {
+      const betsSeen = await getDurableObject(env, context).recordBetAmount(
+        context.teamId!,
+        context.channelId,
+        event.betAmount,
+        event.playerId,
+        Date.now()
+      );
+      if (betsSeen !== null) {
+        message += `\n*NEW* bet: ${event.betAmount}, ${betsSeen} bets seen`;
+      }
+    }
+
     let skipFlop = false;
     if (message.startsWith("Flop:") && event.cards && event.cards.length == 3) {
       skipFlop = Math.random() < 0.01;
@@ -6713,6 +6769,20 @@ async function sendGameEventMessages(
 
   for (const event of events) {
     let message = event.getDescription();
+
+    const betAmount = event.getBetAmount();
+    if (betAmount !== null) {
+      const betsSeen = await getDurableObject(env, context).recordBetAmount(
+        context.teamId!,
+        context.channelId,
+        betAmount,
+        event.getPlayerId(),
+        Date.now()
+      );
+      if (betsSeen !== null) {
+        message += `\n*NEW* bet: ${betAmount}, ${betsSeen} bets seen`;
+      }
+    }
 
     let skipFlop = false;
     if (

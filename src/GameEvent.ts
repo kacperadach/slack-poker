@@ -6,6 +6,8 @@ export class GameEvent {
   private ephemeral: boolean;
   private playerId: string;
   private isTurnMessage: boolean;
+  // Set on successful bet/raise events so the sender can track bet amounts.
+  private betAmount: number | null = null;
 
   constructor(description: string);
   constructor(description: string, cards: Card[]);
@@ -77,6 +79,16 @@ export class GameEvent {
     this.isTurnMessage = isTurnMessage;
   }
 
+  public getBetAmount(): number | null {
+    return this.betAmount;
+  }
+
+  public setBetAmount(playerId: string, betAmount: number): this {
+    this.playerId = playerId;
+    this.betAmount = betAmount;
+    return this;
+  }
+
   public toJson() {
     return {
       description: this.description,
@@ -84,6 +96,7 @@ export class GameEvent {
       ephemeral: this.ephemeral,
       playerId: this.playerId,
       isTurnMessage: this.isTurnMessage,
+      betAmount: this.betAmount,
     } as const;
   }
 }

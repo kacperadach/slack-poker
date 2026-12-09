@@ -1617,7 +1617,7 @@ export class TexasHoldem {
         `${playerId} ${verb ?? (isRaise ? "raised" : "bet")} ${roundedAmount} chips!${player.getIsAllIn() ? " *:rotating_light: ALL-IN :rotating_light:*" : ""} Total Pot: ${
           this.currentPot
         }`
-      )
+      ).setBetAmount(playerId, roundedAmount)
     );
 
     this.advanceToNextPlayer();
