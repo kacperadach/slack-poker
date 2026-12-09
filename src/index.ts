@@ -2707,6 +2707,15 @@ export class PokerDurableObject extends DurableObject<Env> {
       data.channelId
     )!;
     const game = TexasHoldem.fromJson(activeGame.game);
+    // "f nh": fold and say :nh: when the hand ends. Queue the nh before folding
+    // so it still fires if this fold ends the hand. Only when it's their turn,
+    // so a rejected fold doesn't leave a stray pre-nh behind.
+    if (
+      /^f\s+nh$/.test(data.normalizedText) &&
+      game.getCurrentPlayer()?.getId() === data.playerId
+    ) {
+      game.preNH(data.playerId);
+    }
     game.fold(
       data.playerId,
       getActionVerbPastTense(data.messageText, "fold")
@@ -4066,6 +4075,7 @@ const MESSAGE_HANDLERS: Record<string, Function> = {
   "^i choose to donk": bet,
   "^d$": showCards,
   "^f$": fold,
+  "^f\\s+nh$": fold,
   "^straddle": straddle,
   "^stradle": straddle,
   "^unstraddle": unstraddle,
