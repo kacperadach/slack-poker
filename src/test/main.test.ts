@@ -1704,7 +1704,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*alice* raised 160 chips! Total Pot: 240
-      *NEW* bet: 160, 1 bets seen
+      *NEW* bet: 160, 1 bets seen, *alice*: 1
       <@bob>'s turn",
           },
         ],
@@ -1752,7 +1752,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*bob* bet 100 chips! Total Pot: 420
-      *NEW* bet: 100, 2 bets seen
+      *NEW* bet: 100, 2 bets seen, *bob*: 1
       <@alice>'s turn",
           },
         ],
@@ -1803,7 +1803,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*bob* bet 150 chips! Total Pot: 670
-      *NEW* bet: 150, 3 bets seen
+      *NEW* bet: 150, 3 bets seen, *bob*: 2
       <@alice>'s turn",
           },
         ],
@@ -1946,7 +1946,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*player1* raised 300 chips! *:rotating_light: ALL-IN :rotating_light:* Total Pot: 380
-      *NEW* bet: 300, 1 bets seen
+      *NEW* bet: 300, 1 bets seen, *player1*: 1
       <@player2>'s turn",
           },
         ],
@@ -2165,7 +2165,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*charlie* bet 100 chips! Total Pot: 300
-      *NEW* bet: 100, 1 bets seen
+      *NEW* bet: 100, 1 bets seen, *charlie*: 1
       <@alice>'s turn",
           },
         ],
@@ -2331,7 +2331,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*victim* bet 100 chips! Total Pot: 260
-      *NEW* bet: 100, 1 bets seen
+      *NEW* bet: 100, 1 bets seen, *victim*: 1
       <@trapper>'s turn",
           },
         ],
@@ -2357,7 +2357,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*trapper* raised 300 chips! Total Pot: 560
-      *NEW* bet: 300, 2 bets seen
+      *NEW* bet: 300, 2 bets seen, *trapper*: 1
       <@victim>'s turn",
           },
         ],
@@ -3003,7 +3003,7 @@ describe("Poker Durable Object", () => {
         [
           {
             "text": "*player2* bet 100 chips! Total Pot: 260
-      *NEW* bet: 100, 1 bets seen
+      *NEW* bet: 100, 1 bets seen, *player2*: 1
       <@player1>'s turn",
           },
         ],
@@ -3829,7 +3829,12 @@ describe("Poker Durable Object", () => {
       instance.recordBetAmount("T1", "C1", 151, "bob", 3),
       instance.recordBetAmount("T1", "C2", 150, "bob", 4),
     ]);
-    expect(results).toEqual([1, null, 2, 1]);
+    expect(results).toEqual([
+      { betsSeen: 1, claimedByPlayer: 1 },
+      null,
+      { betsSeen: 2, claimedByPlayer: 1 },
+      { betsSeen: 1, claimedByPlayer: 1 },
+    ]);
   });
 
   /**
@@ -3936,7 +3941,7 @@ describe("Poker Durable Object", () => {
             "text": "*bob* called 80 chips! Total Pot: 240
       *charlie* is pre-moving!
       *charlie* raised 200 chips! Total Pot: 360
-      *NEW* bet: 200, 1 bets seen
+      *NEW* bet: 200, 1 bets seen, *charlie*: 1
       <@alice>'s turn",
           },
         ],

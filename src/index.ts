@@ -790,14 +790,15 @@ export class PokerDurableObject extends DurableObject<Env> {
   }
 
   // Records a bet amount for the channel. If it had never been bet before,
-  // returns how many distinct amounts have now been seen; otherwise null.
+  // returns how many distinct amounts have now been seen and how many the
+  // player has claimed (bet first); otherwise null.
   recordBetAmount(
     workspaceId: string,
     channelId: string,
     amount: number,
     playerId: string,
     createdAt: number
-  ): number | null {
+  ): { betsSeen: number; claimedByPlayer: number } | null {
     const cursor = this.sql.exec(
       `
 			INSERT OR IGNORE INTO BetAmounts (workspaceId, channelId, amount, playerId, createdAt)
@@ -812,13 +813,20 @@ export class PokerDurableObject extends DurableObject<Env> {
     if (cursor.rowsWritten === 0) {
       return null;
     }
-    return this.sql
+    const counts = this.sql
       .exec(
-        `SELECT COUNT(*) AS count FROM BetAmounts WHERE workspaceId = ? AND channelId = ?`,
+        `SELECT COUNT(*) AS betsSeen,
+		        SUM(CASE WHEN playerId = ? THEN 1 ELSE 0 END) AS claimedByPlayer
+		   FROM BetAmounts WHERE workspaceId = ? AND channelId = ?`,
+        playerId,
         workspaceId,
         channelId
       )
-      .one().count as number;
+      .one();
+    return {
+      betsSeen: counts.betsSeen as number,
+      claimedByPlayer: counts.claimedByPlayer as number,
+    };
   }
 
   async getFlop(workspaceId: string, channelId: string, flop: string) {
@@ -6513,15 +6521,15 @@ async function sendEventsWithPlayerIds(
     let message = event.description;
 
     if (typeof event.betAmount === "number") {
-      const betsSeen = await getDurableObject(env, context).recordBetAmount(
+      const newBet = await getDurableObject(env, context).recordBetAmount(
         context.teamId!,
         context.channelId,
         event.betAmount,
         event.playerId,
         Date.now()
       );
-      if (betsSeen !== null) {
-        message += `\n*NEW* bet: ${event.betAmount}, ${betsSeen} bets seen`;
+      if (newBet !== null) {
+        message += `\n*NEW* bet: ${event.betAmount}, ${newBet.betsSeen} bets seen, ${event.playerId}: ${newBet.claimedByPlayer}`;
       }
     }
 
@@ -6772,15 +6780,15 @@ async function sendGameEventMessages(
 
     const betAmount = event.getBetAmount();
     if (betAmount !== null) {
-      const betsSeen = await getDurableObject(env, context).recordBetAmount(
+      const newBet = await getDurableObject(env, context).recordBetAmount(
         context.teamId!,
         context.channelId,
         betAmount,
         event.getPlayerId(),
         Date.now()
       );
-      if (betsSeen !== null) {
-        message += `\n*NEW* bet: ${betAmount}, ${betsSeen} bets seen`;
+      if (newBet !== null) {
+        message += `\n*NEW* bet: ${betAmount}, ${newBet.betsSeen} bets seen, ${event.getPlayerId()}: ${newBet.claimedByPlayer}`;
       }
     }
 
