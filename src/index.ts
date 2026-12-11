@@ -2881,7 +2881,8 @@ export class PokerDurableObject extends DurableObject<Env> {
     handlerKey: string;
     slackMessageTs: string;
     timestamp: number;
-    amount: number;
+    // "pot" makes a standard pot-limit raise, sized from the stored game.
+    amount: number | "pot";
   }): Promise<
     | IgnoredMutationResult
     | { ok: true; game: ReturnType<TexasHoldem["getState"]> }
@@ -2900,9 +2901,20 @@ export class PokerDurableObject extends DurableObject<Env> {
       data.channelId
     )!;
     const game = TexasHoldem.fromJson(activeGame.game);
+    // A pot bet is the standard pot-limit raise: call, then raise by the pot
+    // as it stands after the call. On an unbet street that is just the pot.
+    let amount: number;
+    if (data.amount === "pot") {
+      const currentBet = game.getCurrentBetAmount();
+      const playerBet = game.getCurrentPlayer()?.getCurrentBet() ?? 0;
+      const toCall = currentBet - playerBet;
+      amount = currentBet + game.getCurrentPot() + toCall;
+    } else {
+      amount = data.amount;
+    }
     game.bet(
       data.playerId,
-      data.amount,
+      amount,
       getActionVerbPastTense(data.messageText, "bet")
     );
     this.finalizeHandIfEnded(
@@ -4016,6 +4028,7 @@ const MESSAGE_HANDLERS: Record<string, Function> = {
   "^qall": call,
   "^bet": bet,
   "^nut": bet,
+  "^pot$": potBet,
   "^all in": allIn,
   "^all-in": allIn,
   "^allin": allIn,
@@ -5568,6 +5581,44 @@ export async function bet(
     slackMessageTs,
     timestamp,
     amount: betAmount,
+  });
+
+  if (!result.ok) {
+    await context.say({ text: NO_GAME_EXISTS_MESSAGE });
+    return;
+  }
+  if (isIgnoredMutationResult(result)) {
+    return;
+  }
+
+  await sendGameStateMessages(env, context, result.game);
+}
+
+// "pot" makes a standard pot-limit raise (or bets the pot on an unbet street).
+export async function potBet(
+  env: Env,
+  context: SlackAppContextWithChannelId,
+  payload: PostedMessage,
+  meta?: HandlerMeta
+) {
+  const stub = getDurableObject(env, context);
+  const rawMessageText = meta?.messageText ?? payload.text ?? "";
+  const normalizedText =
+    meta?.normalizedText ?? cleanMessageText(rawMessageText);
+  const handlerKey = meta?.handlerKey ?? "^pot$";
+  const slackMessageTs = meta?.slackMessageTs ?? payload.ts ?? "";
+  const timestamp = meta?.timestamp ?? Date.now();
+
+  const result = await stub.bet({
+    workspaceId: context.teamId!,
+    channelId: context.channelId,
+    playerId: context.userId!,
+    messageText: rawMessageText,
+    normalizedText,
+    handlerKey,
+    slackMessageTs,
+    timestamp,
+    amount: "pot",
   });
 
   if (!result.ok) {

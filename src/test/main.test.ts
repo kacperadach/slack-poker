@@ -32,6 +32,7 @@ import {
   check,
   fold,
   bet,
+  potBet,
   preCheck,
   preFold,
   preCall,
@@ -1592,6 +1593,65 @@ describe("Poker Durable Object", () => {
    * - Pot calculation with multiple bet sizes
    * - Winner takes pot without showdown
    */
+  it("pot bets the pot, or makes a standard pot-limit raise facing a bet", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    const workspaceId = "test-workspace-pot";
+    const channelId = "test-channel-pot";
+    const sayFn = vi.fn();
+    const postEphemeralFn = vi.fn();
+    const contextAlice = createContext({
+      userId: "alice",
+      sayFn,
+      postEphemeralFn,
+      workspaceId,
+      channelId,
+    });
+    const contextBob = createContext({
+      userId: "bob",
+      sayFn,
+      postEphemeralFn,
+      workspaceId,
+      channelId,
+    });
+    const payloadAlice = createGenericMessageEvent("alice");
+    const payloadBob = createGenericMessageEvent("bob");
+    const stub = getStub({ workspaceId, channelId });
+
+    await newGame(env, contextAlice, payloadAlice);
+    await joinGame(env, contextAlice, payloadAlice);
+    await joinGame(env, contextBob, payloadBob);
+    await buyIn(env, contextAlice, createGenericMessageEvent("alice", "buy in 1000"));
+    await buyIn(env, contextBob, createGenericMessageEvent("bob", "buy in 1000"));
+    await startRound(env, contextAlice, payloadAlice);
+    await call(env, contextAlice, createGenericMessageEvent("alice", "call"));
+    await check(env, contextBob, createGenericMessageEvent("bob", "check"));
+
+    const flop = await getGameState(stub, workspaceId, channelId);
+    expect(flop.gameState).toBe(GameState.Flop);
+    expect(flop.currentPot).toBe(160);
+    sayFn.mockClear();
+
+    await potBet(env, contextBob, createGenericMessageEvent("bob", "pot"));
+
+    const afterPot = await getGameState(stub, workspaceId, channelId);
+    expect(afterPot.currentPot).toBe(320);
+    expect(getPlayerById(afterPot, "bob")?.chips).toBe(1000 - 80 - 160);
+    expect(
+      sayFn.mock.calls.some(([arg]) =>
+        String(arg.text).includes("*bob* bet 160 chips! Total Pot: 320")
+      )
+    ).toBe(true);
+
+    // Facing a 160 bet into a 320 pot: call 160, then raise by the 480 pot,
+    // so raise to 640.
+    await potBet(env, contextAlice, createGenericMessageEvent("alice", "pot"));
+
+    const afterRepot = await getGameState(stub, workspaceId, channelId);
+    expect(afterRepot.currentPot).toBe(960);
+    expect(afterRepot.currentBetAmount).toBe(640);
+    expect(getPlayerById(afterRepot, "alice")?.chips).toBe(1000 - 80 - 640);
+  });
+
   it("game scenario 2 - betting and folding", async () => {
     vi.spyOn(Math, "random").mockReturnValue(0.5);
     const workspaceId = "test-workspace-2";
